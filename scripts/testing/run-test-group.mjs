@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
+import {resolveChildInvocation} from './run-resource-safe.mjs';
 
 const PROJECT_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const MATRIX_PATH = path.join(PROJECT_ROOT, 'tests/test-matrix.json');
@@ -36,7 +37,8 @@ function filesForGroup(matrix, group) {
 
 function run(command, args) {
     return new Promise((resolve, reject) => {
-        const child = spawn(command, args, {
+        const invocation = resolveChildInvocation(command, args, process.env, PROJECT_ROOT);
+        const child = spawn(invocation.command, invocation.args, {
             cwd: PROJECT_ROOT,
             env: process.env,
             stdio: 'inherit',

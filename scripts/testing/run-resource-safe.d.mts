@@ -8,12 +8,19 @@ export interface ResourceOptions {
     concurrency: number;
 }
 
+export interface CommandInvocation {
+    command: string;
+    args: string[];
+}
+
 export const DEFAULT_CPU_TARGET_PERCENT: number;
 export const DEFAULT_MAX_WORKERS: number;
 export const DEFAULT_LOCK_WAIT_MS: number;
 export const DEFAULT_CONCURRENCY: number;
 export function parseArgs(argv: string[]): ResourceOptions | {help: true};
 export function createResourceOptions(command: string, args?: string[]): ResourceOptions;
+export function parseWindowsShimInvocation(source: string, shimPath: string, nodeExecutable?: string): CommandInvocation | undefined;
+export function resolveChildInvocation(command: string, args: string[], env?: Record<string, string | undefined>, cwd?: string): CommandInvocation;
 export function acquireLock(options: ResourceOptions): Promise<void>;
 export function releaseLock(): Promise<void>;
 export function hasInheritedLock(): Promise<boolean>;

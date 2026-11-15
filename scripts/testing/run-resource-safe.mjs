@@ -6,7 +6,7 @@ import path from 'node:path';
 import process from 'node:process';
 import {spawn} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {realpathSync} from 'node:fs';
+import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 
 const PROJECT_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -16,6 +16,8 @@ export const DEFAULT_LOCK_WAIT_MS = 30 * 60 * 1000;
 export const DEFAULT_CONCURRENCY = 5;
 const DEFAULT_RETRY_MS = 1000;
 const STALE_LOCK_MS = 10 * 60 * 1000;
+const WINDOWS_EXECUTABLE_EXTENSIONS = ['.COM', '.EXE', '.BAT', '.CMD'];
+const WINDOWS_NODE_SCRIPT_EXTENSION = /\.(?:cjs|mjs|js|ts)$/iu;
 const LOCK_ROOT = process.env.FLUENTREAD_RESOURCE_LOCK_DIR || path.join(os.tmpdir(), 'fluentread-test-resource');
 // 全局锁是计数信号量：每个槽位是一个独立的原子目录锁。槽 0 沿用旧版唯一的
 // lock 目录，尚未更新的 worktree 只认它，仍会与新版本在同一个槽位上互相协调。
@@ -45,6 +47,79 @@ function boundedPercent(value, fallback) {
 
 function delay(milliseconds) {
     return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function environmentValue(env, name) {
+    const key = Object.keys(env).find(candidate => candidate.toLowerCase() === name.toLowerCase());
+    return key ? env[key] : undefined;
+}
+
+function resolveWindowsExecutable(command, env, cwd) {
+    const windowsPath = path.win32;
+    const hasPathSeparator = command.includes('/') || command.includes('\\');
+    const extensions = windowsPath.extname(command) ? [''] : WINDOWS_EXECUTABLE_EXTENSIONS;
+    const directories = hasPathSeparator ? [cwd]
+        : (environmentValue(env, 'PATH') || '').split(';').filter(Boolean);
+    for (const directory of directories) {
+        const base = hasPathSeparator || windowsPath.isAbsolute(command)
+            ? windowsPath.resolve(cwd, command)
+            : windowsPath.join(directory, command);
+        for (const extension of extensions) {
+            const candidate = `${base}${extension}`;
+            if (existsSync(candidate)) return candidate;
+        }
+    }
+    return undefined;
+}
+
+function expandWindowsShimPath(value, directory) {
+    const windowsPath = path.win32;
+    let expanded = value;
+    if (/^%~dp0(?:\\|$)/iu.test(expanded)) {
+        expanded = `${directory}${expanded.slice(5)}`;
+    } else if (/^%dp0%(?:\\|$)/iu.test(expanded)) {
+        expanded = `${directory}${expanded.slice(5)}`;
+    } else if (!windowsPath.isAbsolute(expanded)) {
+        return undefined;
+    }
+    return windowsPath.normalize(expanded);
+}
+
+/**
+ * pnpm and npm create Windows .cmd shims for package binaries. Node cannot execute those shims
+ * directly with shell:false, so resolve their final Node script or native executable instead.
+ */
+export function parseWindowsShimInvocation(source, shimPath, nodeExecutable = process.execPath) {
+    const windowsPath = path.win32;
+    const directory = windowsPath.dirname(shimPath);
+    for (const line of source.split(/\r?\n/u)) {
+        if (!line.includes('%*')) continue;
+        const tokens = [...line.matchAll(/"([^"]+)"/gu)].map(match => match[1]).reverse();
+        for (const token of tokens) {
+            const target = expandWindowsShimPath(token, directory);
+            if (!target) continue;
+            if (WINDOWS_NODE_SCRIPT_EXTENSION.test(target)) {
+                return {command: nodeExecutable, args: [target]};
+            }
+            if (/\.(?:exe|com)$/iu.test(target)) {
+                return {command: target, args: []};
+            }
+        }
+    }
+    return undefined;
+}
+
+export function resolveChildInvocation(command, args, env = process.env, cwd = PROJECT_ROOT) {
+    if (process.platform !== 'win32') return {command, args};
+    const executable = resolveWindowsExecutable(command, env, cwd);
+    if (!executable || !/\.(?:cmd|bat)$/iu.test(executable)) {
+        return {command: executable || command, args};
+    }
+    const invocation = parseWindowsShimInvocation(readFileSync(executable, 'utf8'), executable);
+    if (!invocation || !existsSync(invocation.args[0] || invocation.command)) {
+        throw new Error(`无法解析 Windows 命令脚本: ${executable}`);
+    }
+    return {command: invocation.command, args: [...invocation.args, ...args]};
 }
 
 function usage() {
@@ -277,8 +352,9 @@ async function runChild(options) {
         FLUENTREAD_TEST_MAX_WORKERS: String(options.maxWorkers),
     };
     console.log(`[resource-safe] CPU target ${options.cpuTargetPercent}%, maxWorkers ${options.maxWorkers}, concurrency ${options.concurrency}, command: ${options.command} ${options.args.join(' ')}`);
+    const invocation = resolveChildInvocation(options.command, options.args, env, PROJECT_ROOT);
     return new Promise((resolve, reject) => {
-        const child = spawn(options.command, options.args, {
+        const child = spawn(invocation.command, invocation.args, {
             cwd: PROJECT_ROOT,
             env,
             stdio: 'inherit',

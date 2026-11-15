@@ -4,7 +4,7 @@ import {mkdtemp, readdir, readFile, rm, mkdir, writeFile} from 'node:fs/promises
 import {tmpdir} from 'node:os';
 import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {parseArgs} from '../scripts/testing/run-resource-safe.mjs';
+import {parseArgs, parseWindowsShimInvocation} from '../scripts/testing/run-resource-safe.mjs';
 
 const runner = resolve('scripts/testing/run-resource-safe.mjs');
 const setupUrl = pathToFileURL(resolve('scripts/testing/vitest-resource-lock.mjs')).href;
@@ -77,6 +77,32 @@ describe('resource safe runner', () => {
         expect(() => parseArgs(['--max-workers'])).toThrow('缺少值');
         expect(() => parseArgs([])).toThrow('提供要运行的命令');
         expect(parseArgs(['--help'])).toEqual({help: true});
+    });
+
+    it('Windows package shim 解析为实际入口，条件分支和 shell 元字符不参与执行', () => {
+        const nodeExecutable = 'C:\\tools\\node.exe';
+        const wxtShim = `@SETLOCAL
+@IF EXIST "%~dp0\\node.exe" (
+  "%~dp0\\node.exe"  "%~dp0\\..\\wxt\\bin\\wxt.mjs" %*
+) ELSE (
+  node  "%~dp0\\..\\wxt\\bin\\wxt.mjs" %*
+)`;
+        expect(parseWindowsShimInvocation(wxtShim, 'C:\\project\\node_modules\\.bin\\wxt.cmd', nodeExecutable))
+            .toEqual({command: nodeExecutable, args: ['C:\\project\\node_modules\\wxt\\bin\\wxt.mjs']});
+        expect(parseWindowsShimInvocation('"%dp0%\\node_modules\\pnpm\\pnpm.exe" %*',
+            'C:\\Users\\reader\\AppData\\Roaming\\npm\\pnpm.cmd', nodeExecutable))
+            .toEqual({command: 'C:\\Users\\reader\\AppData\\Roaming\\npm\\node_modules\\pnpm\\pnpm.exe', args: []});
+        expect(parseWindowsShimInvocation('powershell -File "%~dp0\\unsafe.ps1" %*',
+            'C:\\project\\node_modules\\.bin\\unsafe.cmd', nodeExecutable)).toBeUndefined();
+    });
+
+    it.runIf(process.platform === 'win32')('Windows 上可直接启动 pnpm 生成的 wxt.cmd shim', async () => {
+        const directory = await workspace();
+        const result = await launch(directory, [runner, '--', 'wxt', '--version'], {
+            PATH: `${resolve('node_modules/.bin')};${process.env.PATH || ''}`,
+        }).done;
+        expect(result.code, result.stderr).toBe(0);
+        expect(result.stdout).toMatch(/wxt\/0\.21\.5/u);
     });
 
     it('并发设为 1 时多个真实进程串行运行，竞争回收死进程锁时不同时进入', async () => {
@@ -177,7 +203,8 @@ describe('resource safe runner', () => {
         expect((await launch(directory, [runner, '--', process.execPath, '-e', '']).done).code).toBe(0);
     });
 
-    it('SIGTERM 传给受控子进程，等待退出后释放锁', async () => {
+    // Windows terminates processes directly instead of delivering SIGTERM to JS handlers.
+    it.skipIf(process.platform === 'win32')('SIGTERM 传给受控子进程，等待退出后释放锁', async () => {
         const directory = await workspace();
         const marker = join(directory, 'terminated');
         const code = `process.on('SIGTERM', () => {require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'yes'); process.exit(23)});

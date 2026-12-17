@@ -271,6 +271,16 @@ async function synthesizeWithModel(
         seconds += chunk.length/samplingRate;
     }
     validateAudio(chunks);
+    if (seconds >= 0.05 && seconds < 1.2) {
+        const leadSeconds = 0.24;
+        const tailSeconds = 0.1;
+        chunks.unshift(new Float32Array(Math.round(samplingRate! * leadSeconds)));
+        chunks.push(new Float32Array(Math.round(samplingRate! * tailSeconds)));
+        for (const cue of timings) {
+            cue.startTime += leadSeconds;
+            cue.endTime += leadSeconds;
+        }
+    }
     return {audio: encodeWav(chunks, samplingRate!), samplingRate: samplingRate!, timings};
 }
 

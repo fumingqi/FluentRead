@@ -1780,6 +1780,120 @@ describe('SelectionTranslator word TTS generation and fallback', () => {
         expectAudioReset(fixture.state);
         expect(audios).toHaveLength(1);
     });
+
+    it('uses en-US instead of franc-min false positives for short English words and respects CJK/diacritic scripts', async () => {
+        const fixture = mountSelection();
+        fixture.config.from = 'auto';
+        const cases: Array<[string, string]> = [
+            ['hello', 'en-US'],
+            ['world', 'en-US'],
+            ['go', 'en-US'],
+            ['cat', 'en-US'],
+            ['book', 'en-US'],
+            ['time', 'en-US'],
+            ['a', 'en-US'],
+            ['AI', 'en-US'],
+            ['的', 'zh-CN'],
+            ['über', 'de-DE'],
+            ['français', 'fr-FR'],
+        ];
+        prepareTts(fixture, cases.map(() => Promise.resolve({success: true, transport: 'offscreen'})));
+        for (const [word, expectedLanguage] of cases) {
+            await fixture.state.toggleAudio(word, 'source');
+            const latest = ttsMessages(fixture, 'selectionTts').at(-1);
+            expect(latest).toMatchObject({text: word, language: expectedLanguage});
+            fixture.state.stopAudio();
+        }
+    });
+
+    it('falls back to matching UK/US TTS immediately when external word audio errors before play resolves or ends empty', async () => {
+        const fixture = mountSelection();
+        fixture.state.wordCard = {word: 'in'};
+        prepareTts(fixture, [
+            Promise.resolve({success: true, transport: 'offscreen'}),
+            Promise.resolve({success: true, transport: 'offscreen'}),
+        ]);
+        fixture.config.selectionTtsMode = 'online-first';
+        const audios: Array<{
+            currentTime: number;
+            duration: number;
+            onerror: (() => void) | null;
+            onended: (() => void) | null;
+            play: ReturnType<typeof vi.fn>;
+            pause: ReturnType<typeof vi.fn>;
+            removeAttribute: ReturnType<typeof vi.fn>;
+        }> = [];
+        vi.stubGlobal('Audio', class {
+            currentTime = 0;
+            duration = 0;
+            preload = '';
+            onerror: (() => void) | null = null;
+            onended: (() => void) | null = null;
+            pause = vi.fn();
+            removeAttribute = vi.fn();
+            play = vi.fn(() => new Promise<void>(() => undefined));
+            constructor() { audios.push(this); }
+        });
+
+        const ukPronunciation = {audio: 'https://api.dictionaryapi.dev/media/pronunciations/en/in-uk.mp3', label: '英式'};
+        const pendingStartupError = fixture.state.toggleWordAudio(ukPronunciation);
+        expect(audios).toHaveLength(1);
+        audios[0].onerror?.();
+        await pendingStartupError;
+        expect(ttsMessages(fixture, 'selectionTts')[0]).toMatchObject({text: 'in', language: 'en-GB'});
+        expect(fixture.state.isPlaying).toBe(true);
+        expect(fixture.state.isPreparingAudio).toBe(false);
+        fixture.state.stopAudio();
+
+        vi.stubGlobal('Audio', class {
+            currentTime = 0;
+            duration = 0;
+            preload = '';
+            onerror: (() => void) | null = null;
+            onended: (() => void) | null = null;
+            pause = vi.fn();
+            removeAttribute = vi.fn();
+            play = vi.fn(async () => undefined);
+            constructor() { audios.push(this); }
+        });
+        const usPronunciation = {audio: 'https://api.dictionaryapi.dev/media/pronunciations/en/in-us.mp3', label: '美式'};
+        await fixture.state.toggleWordAudio(usPronunciation);
+        audios[1].onended?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(ttsMessages(fixture, 'selectionTts')[1]).toMatchObject({text: 'in', language: 'en-US'});
+        expect(fixture.state.isPlaying).toBe(true);
+    });
+
+    it('falls back to Google TTS when browser speech synthesis fails or stalls before starting', async () => {
+        const fixture = mountSelection();
+        fixture.config.selectionTtsMode = 'online-only';
+        fixture.state.wordCard = {word: 'go'};
+        let latestUtterance: {onerror?: (event: {error: string}) => void; onstart?: () => void} | null = null;
+        const speak = vi.fn((u: {onerror?: (event: {error: string}) => void; onstart?: () => void}) => { latestUtterance = u; });
+        Object.assign(fixture.window.speechSynthesis, {getVoices: () => [], speak, speaking: false, pending: false, paused: false});
+        vi.stubGlobal('SpeechSynthesisUtterance', class {
+            constructor(public text: string) {}
+        });
+        fixture.browser.runtime.sendMessage.mockImplementation((message: {type?: string}) => {
+            if (message.type === 'selectionTts') return Promise.resolve({success: false, error: 'Edge failed'});
+            return Promise.resolve({success: true, transport: 'offscreen'});
+        });
+
+        await fixture.state.toggleWordAudio({text: '/ɡəʊ/', label: '美式'});
+        expect(speak).toHaveBeenCalledOnce();
+        latestUtterance?.onerror?.({error: 'synthesis-failed'});
+        await Promise.resolve();
+        expect(ttsMessages(fixture, 'selectionTtsGoogle')).toEqual([
+            expect.objectContaining({text: 'go', language: 'en-US'}),
+        ]);
+        fixture.state.stopAudio();
+
+        await fixture.state.toggleWordAudio({text: '/ɡəʊ/', label: '美式'});
+        await vi.advanceTimersByTimeAsync(2500);
+        await Promise.resolve();
+        expect(ttsMessages(fixture, 'selectionTtsGoogle')).toHaveLength(2);
+    });
 });
 
 describe('SelectionTranslator trimmed speech offsets in rich text', () => {

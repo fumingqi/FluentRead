@@ -16,7 +16,7 @@
           <button class="language-swap-button icon-button" type="button" :aria-label="ct('swap')" :title="ct(sourceLanguage === 'auto' ? 'swapAuto' : 'swap')" :disabled="sourceLanguage === 'auto'" @click="swapLanguages"><UiIcon name="swap" /></button>
           <div class="language-picker-group"><label v-if="surface !== 'sidebar'" for="translation-center-target">{{ ct('target') }}</label><UiSelect id="translation-center-target" v-model="targetLanguage" :aria-label="ct('target')" :title="languageLabel(targetLanguage)" :wrap-label="false" :show-search-icon="false" filterable @visible-change="targetMenuOpen = $event" @change="persistTranslationCenterConfig('target')"><template #label><span data-i18n-ignore>{{ targetMenuOpen ? t('select.search') : languageLabel(targetLanguage).split(' / ')[0] }}</span></template><ElOption v-for="item in targetLanguageOptions" :key="item.value" :value="item.value" data-i18n-ignore :label="getMultilingualTargetLanguageLabel(item.value, item.label, language)" /></UiSelect></div>
         </div>
-        <div class="translation-editor"><textarea ref="sourceEditor" v-model="sourceText" data-i18n-ignore :maxlength="MAX_TEXT_LENGTH" :placeholder="ct('placeholder')" :aria-label="ct('input')" :aria-describedby="surface === 'sidebar' ? 'sidebar-input-help' : 'translation-input-help'" :title="surface === 'sidebar' ? t('sidepanel.keyboardHint') : undefined" @keydown="handleEditorKeydown" /><button v-if="surface === 'sidebar' && sourceText" class="sidebar-clear-button icon-button" type="button" :aria-label="ct('clear')" :title="ct('clear')" @click="clearSource"><UiIcon name="close" :size="16" /></button><button v-if="!sourceText && surface !== 'sidebar'" class="example-button" type="button" @click="useExample"><UiIcon name="pen" :size="15" />{{ ct('example') }}</button></div>
+        <div class="translation-editor"><textarea ref="sourceEditor" v-model="sourceText" data-i18n-ignore :maxlength="MAX_TEXT_LENGTH" :placeholder="ct('placeholder')" :aria-label="ct('input')" :aria-describedby="surface === 'sidebar' ? 'sidebar-input-help' : 'translation-input-help'" :title="surface === 'sidebar' ? t('sidepanel.keyboardHint') : undefined" @keydown="handleEditorKeydown" /><button v-if="sourceText.trim()" class="source-speak-button icon-button" :class="{'is-speaking': speakingKey === 'source'}" type="button" :aria-pressed="speakingKey === 'source'" :aria-label="translateLegacy(speakingKey === 'source' ? '停止朗读' : '朗读原文')" :title="translateLegacy(speakingKey === 'source' ? '停止朗读' : '朗读原文')" @click="toggleSpeech(sourceText, sourceLanguage, 'source')"><UiIcon :name="speakingKey === 'source' ? 'stop' : 'volume'" :size="15" /></button><button v-if="surface === 'sidebar' && sourceText" class="sidebar-clear-button icon-button" type="button" :aria-label="ct('clear')" :title="ct('clear')" @click="clearSource"><UiIcon name="close" :size="16" /></button><button v-if="!sourceText && surface !== 'sidebar'" class="example-button" type="button" @click="useExample"><UiIcon name="pen" :size="15" />{{ ct('example') }}</button></div>
         <div v-if="surface !== 'sidebar'" class="translation-input-meta"><span>{{ sourceText.length.toLocaleString() }} / 5,000</span><span v-if="isRunning" role="status">{{ ct('progress', {done: settledCount, total: requestedCount}) }}</span></div>
         <p v-if="!translationEnabled" class="input-notice translation-paused" role="status">{{ t('popup.heroDisabled') }} · <button v-if="surface === 'sidebar'" class="text-button" type="button" @click="emit('configure-general')">{{ translateLegacy('通用设置') }}</button><a v-else href="#settings-general">{{ translateLegacy('通用设置') }}</a></p>
         <p v-if="sameLanguage" class="input-notice" role="status">{{ ct('sameLanguage') }}</p>
@@ -26,7 +26,7 @@
       <section class="translation-results-panel" :aria-label="ct('results')">
         <div class="translation-panel-heading results-heading">
           <div v-if="surface !== 'sidebar'"><h3 id="translation-results-title">{{ ct('results') }} <span class="result-count">{{ cards.length }}</span></h3><p class="results-help">{{ ct('selectionHint') }}</p></div>
-          <button v-if="surface === 'sidebar' && cards.length === 1 && cards[0].status === 'success'" class="text-button sidebar-copy-button" type="button" @click="copyResult(cards[0])">{{ ct(copiedService === cards[0].service ? 'copied' : 'copy') }}</button><div ref="servicePicker" class="translation-center-service-picker">
+          <div v-if="surface === 'sidebar' && cards.length === 1 && cards[0].status === 'success'" class="sidebar-result-actions"><button class="icon-button sidebar-speak-button" :class="{'is-speaking': speakingKey === cards[0].service}" type="button" :aria-pressed="speakingKey === cards[0].service" :aria-label="translateLegacy(speakingKey === cards[0].service ? '停止朗读' : '朗读译文')" :title="translateLegacy(speakingKey === cards[0].service ? '停止朗读' : '朗读译文')" @click="toggleSpeech(cards[0].result, cards[0].input?.targetLanguage || targetLanguage, cards[0].service)"><UiIcon :name="speakingKey === cards[0].service ? 'stop' : 'volume'" :size="15" /></button><button class="text-button sidebar-copy-button" type="button" @click="copyResult(cards[0])">{{ ct(copiedService === cards[0].service ? 'copied' : 'copy') }}</button></div><div ref="servicePicker" class="translation-center-service-picker">
             <button ref="servicePickerTrigger" class="add-service-button" type="button" :aria-label="ct('manage')" :title="ct('manage')" :aria-expanded="servicePickerOpen" aria-controls="translation-service-picker" aria-haspopup="dialog" @click="toggleServicePicker"><UiIcon :name="surface === 'sidebar' ? 'sliders' : 'plus'" :size="16" /><span class="service-picker-label" data-i18n-ignore>{{ surface === 'sidebar' && cards.length === 1 ? serviceLabel(cards[0].service) : ct('manage') }}</span><span v-if="surface === 'sidebar' && cards.length > 1" class="service-picker-count">{{ cards.length }}</span><UiIcon v-if="surface === 'sidebar'" name="chevron-down" :size="13" /></button>
             <div v-if="servicePickerOpen" id="translation-service-picker" class="service-picker-popover" role="dialog" :aria-label="ct('manageTitle')" @keydown.esc.stop.prevent="closePicker(true)">
               <header class="service-picker-header"><div><strong>{{ ct('manageTitle') }}</strong><p v-if="surface !== 'sidebar'">{{ ct('manageHint') }}</p></div><button class="service-picker-close icon-button" type="button" :aria-label="ct('close')" @click="closePicker(true)"><UiIcon name="close" :size="16" /></button></header>
@@ -44,7 +44,7 @@
         <div v-if="staleCount" class="results-stale-notice" role="status"><UiIcon name="info" :size="16" />{{ ct(surface === 'sidebar' ? 'stale' : 'staleHint') }}</div>
         <div class="translation-result-list" :class="{'is-grid': surface !== 'sidebar' && resultLayout === 'grid'}">
           <article v-for="card in visibleCards" :key="card.service" class="translation-result-card" :data-service="card.service" :data-status="card.status" :data-stale="isStale(card)" :class="{'is-dragging': draggingService === card.service, 'is-drag-over': dragOverService === card.service}">
-            <header v-if="surface !== 'sidebar' || cards.length > 1" class="translation-result-card-header"><div class="translation-result-service-name"><button v-if="surface !== 'sidebar'" class="drag-handle icon-button" type="button" :aria-label="ct('reorder', {service: serviceLabel(card.service)})" :title="ct('reorderHint')" @pointerdown.prevent.stop="startPointerDrag(card.service, $event)" @keydown.alt.arrow-up.prevent="moveCard(card.service, -1)" @keydown.alt.arrow-down.prevent="moveCard(card.service, 1)"><UiIcon name="grip" :size="15" /></button><ServiceIcon v-if="surface !== 'sidebar'" :service="card.service" :label="serviceLabel(card.service)" size="medium" /><div><strong data-i18n-ignore :title="serviceLabel(card.service)">{{ serviceLabel(card.service) }}</strong><small v-if="surface !== 'sidebar' || cardModel(card)" data-i18n-ignore :title="cardModel(card)">{{ cardModel(card) || serviceCategory(card.service) }}</small></div></div><div class="translation-result-card-actions"><span v-if="surface !== 'sidebar'" class="result-state" :class="cardStatus(card)">{{ ct(cardStatus(card)) }}</span><button class="remove-service-button icon-button" type="button" :aria-label="ct('remove', {service: serviceLabel(card.service)})" :disabled="cards.length <= 1" @click="removeService(card.service)"><UiIcon name="close" :size="15" /></button></div></header>
+            <header v-if="surface !== 'sidebar' || cards.length > 1" class="translation-result-card-header"><div class="translation-result-service-name"><button v-if="surface !== 'sidebar'" class="drag-handle icon-button" type="button" :aria-label="ct('reorder', {service: serviceLabel(card.service)})" :title="ct('reorderHint')" @pointerdown.prevent.stop="startPointerDrag(card.service, $event)" @keydown.alt.arrow-up.prevent="moveCard(card.service, -1)" @keydown.alt.arrow-down.prevent="moveCard(card.service, 1)"><UiIcon name="grip" :size="15" /></button><ServiceIcon v-if="surface !== 'sidebar'" :service="card.service" :label="serviceLabel(card.service)" size="medium" /><div><strong data-i18n-ignore :title="serviceLabel(card.service)">{{ serviceLabel(card.service) }}</strong><small v-if="surface !== 'sidebar' || cardModel(card)" data-i18n-ignore :title="cardModel(card)">{{ cardModel(card) || serviceCategory(card.service) }}</small></div></div><div class="translation-result-card-actions"><span v-if="surface !== 'sidebar'" class="result-state" :class="cardStatus(card)">{{ ct(cardStatus(card)) }}</span><button v-if="card.status === 'success' && card.result" class="icon-button result-speak-button" :class="{'is-speaking': speakingKey === card.service}" type="button" :aria-pressed="speakingKey === card.service" :aria-label="translateLegacy(speakingKey === card.service ? '停止朗读' : '朗读译文')" :title="translateLegacy(speakingKey === card.service ? '停止朗读' : '朗读译文')" @click="toggleSpeech(card.result, card.input?.targetLanguage || targetLanguage, card.service)"><UiIcon :name="speakingKey === card.service ? 'stop' : 'volume'" :size="15" /></button><button class="remove-service-button icon-button" type="button" :aria-label="ct('remove', {service: serviceLabel(card.service)})" :disabled="cards.length <= 1" @click="removeService(card.service)"><UiIcon name="close" :size="15" /></button></div></header>
             <div v-if="card.status === 'loading'" class="translation-result-placeholder loading-placeholder" role="status"><span class="loading-bars" aria-hidden="true"><i /><i /><i /></span>{{ ct('loading') }}<button v-if="surface !== 'sidebar' || cards.length > 1" class="text-button" type="button" @click="session.stopService(card.service)">{{ ct('stop') }}</button></div>
             <div v-else-if="card.status === 'success'" class="translation-result-content"><p data-i18n-ignore>{{ card.result }}</p><footer v-if="surface !== 'sidebar' || cards.length > 1"><span v-if="surface !== 'sidebar'">{{ languageLabel(card.input!.sourceLanguage) + ' → ' + languageLabel(card.input!.targetLanguage) }} {{ card.input!.model ? ' · ' + card.input!.model : '' }} · {{ card.duration.toLocaleString() }} ms</span><div><button v-if="isStale(card)" class="text-button" type="button" :disabled="!canTranslate || !!credentialWarning(card.service)" @click="retryService(card.service)">{{ ct('refresh') }}</button><button class="text-button" type="button" @click="copyResult(card)">{{ ct(copiedService === card.service ? 'copied' : 'copy') }}</button></div></footer></div>
             <div v-else-if="credentialWarning(card.service)" class="translation-result-placeholder needs-configuration"><p>{{ translateLegacy(credentialWarning(card.service)!) }}</p><button class="text-button" type="button" @click="configureService(card.service)">{{ ct('configure') }}<UiIcon name="external" :size="13" /></button></div>
@@ -74,6 +74,7 @@ import {getCompositeTranslationConfigFingerprint, isCompositeTranslationProvider
 import {config, configReady, requestConfigPatch, subscribeConfig} from '@/src/services/config/store';
 import {translateText} from '@/src/services/translation/client';
 import {TranslationRequestError} from '@/src/services/translation/errors';
+import {normalizeSpeechLanguage} from '@/src/features/selection-translation/speech/public';
 import {createComparisonSession, isComparisonStale, MAX_COMPARISON_TEXT_LENGTH, type ComparisonCard, type ComparisonState} from '../model/comparison';
 
 const props = withDefaults(defineProps<{surface?: 'settings' | 'sidebar'}>(), {surface: 'settings'});
@@ -97,7 +98,9 @@ const servicePicker = ref<HTMLElement | null>(null);
 const servicePickerTrigger = ref<HTMLButtonElement | null>(null);
 const serviceSearch = ref<HTMLInputElement | null>(null);
 const copiedService = ref('');
+const speakingKey = ref('');
 const feedback = ref('');
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 const saveState = ref<'idle' | 'saved' | 'error'>('idle');
 const draggingService = ref('');
 const dragOverService = ref('');
@@ -269,7 +272,7 @@ function configureService(service: string) {closePicker(false); emit('configure-
 function swapLanguages(): void {if (sourceLanguage.value !== 'auto') {[sourceLanguage.value, targetLanguage.value] = [targetLanguage.value, sourceLanguage.value]; persistTranslationCenterConfig('source', 'target');}}
 function setLayout(layout: 'list' | 'grid') {resultLayout.value = layout; persistTranslationCenterConfig('layout');}
 function useExample() {sourceText.value = 'Good design makes complex things feel simple.'; sourceEditor.value?.focus();}
-function clearSource() {session.stop(); sourceText.value = ''; feedback.value = ''; sourceEditor.value?.focus();}
+function clearSource() {stopSpeech(); session.stop(); sourceText.value = ''; feedback.value = ''; sourceEditor.value?.focus();}
 function runTranslation() {if (canTranslate.value && !isRunning.value) void session.run(readyCards.value.map(card => card.service), currentInput);}
 function retryService(service: string) {if (canTranslate.value && !credentialWarning(service)) void session.run([service], currentInput);}
 function retryIncomplete() {if (canTranslate.value) void session.run(incompleteCards.value.map(card => card.service), currentInput);}
@@ -307,6 +310,54 @@ async function copyText(text: string, key: string) {
   try {await navigator.clipboard.writeText(text); if (disposed) return; copiedService.value = key; feedback.value = ct('copied'); if (copiedTimer) clearTimeout(copiedTimer); copiedTimer = setTimeout(() => {copiedService.value = ''; feedback.value = '';}, 1800);}
   catch {if (!disposed) feedback.value = ct('copyError');}
 }
+function inferSpeechLanguage(lang: string, text: string): string {
+  if (lang && lang !== 'auto') return normalizeSpeechLanguage(lang);
+  if (/[\u3040-\u30ff]/u.test(text)) return 'ja-JP';
+  if (/[\uac00-\ud7af]/u.test(text)) return 'ko-KR';
+  if (/[\u4e00-\u9fff]/u.test(text)) return 'zh-CN';
+  if (/[\u0400-\u04ff]/u.test(text)) return 'ru-RU';
+  return 'en-US';
+}
+function stopSpeech(): void {
+  const hadUtterance = activeUtterance !== null;
+  activeUtterance = null;
+  speakingKey.value = '';
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      if (hadUtterance || window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+  }
+}
+function toggleSpeech(text: string, lang: string, key: string): void {
+  const normalized = text.trim();
+  if (!normalized) return;
+  if (speakingKey.value === key) {stopSpeech(); return;}
+  stopSpeech();
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    feedback.value = translateLegacy('当前环境不支持语音朗读');
+    return;
+  }
+  try {
+    const utterance = new SpeechSynthesisUtterance(normalized);
+    utterance.lang = inferSpeechLanguage(lang, normalized);
+    const voices = window.speechSynthesis.getVoices?.() ?? [];
+    const targetPrefix = utterance.lang.toLowerCase();
+    utterance.voice = voices.find(voice => voice.lang.toLowerCase() === targetPrefix)
+      ?? voices.find(voice => voice.lang.toLowerCase().startsWith(targetPrefix.split('-')[0]))
+      ?? null;
+    utterance.onend = () => {if (activeUtterance === utterance) {activeUtterance = null; speakingKey.value = '';}};
+    utterance.onerror = () => {if (activeUtterance === utterance) {activeUtterance = null; speakingKey.value = '';}};
+    activeUtterance = utterance;
+    speakingKey.value = key;
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    stopSpeech();
+    feedback.value = translateLegacy('语音朗读启动失败，请重试');
+  }
+}
 function copyResult(card: ComparisonCard) {void copyText(card.result, card.service);}
 function copyAllResults() {void copyText(successfulCards.value.map(card => serviceLabel(card.service) + '\n' + card.result).join('\n\n'), 'all');}
 onMounted(async () => {
@@ -315,12 +366,12 @@ onMounted(async () => {
   document.addEventListener('pointerdown', closeServicePicker); document.addEventListener('focusin', closePickerOnFocus);
   if (props.surface === 'sidebar') {
     // 缓存的原生面板可能在 close 事件投递前冻结；hidden 是取消上游的最后可执行时机，输入和已完成结果不因此清除。
-    const stopHiddenSidebar = () => {if (document.visibilityState === 'hidden') session.stop();};
+    const stopHiddenSidebar = () => {if (document.visibilityState === 'hidden') {stopSpeech(); session.stop();}};
     document.addEventListener('visibilitychange', stopHiddenSidebar);
     unsubscribeSidebar = () => document.removeEventListener('visibilitychange', stopHiddenSidebar);
   }
 });
-onUnmounted(() => {disposed = true; session.dispose(); endCardDrag(); unsubscribeConfig?.(); unsubscribeSidebar?.(); document.removeEventListener('pointerdown', closeServicePicker); document.removeEventListener('focusin', closePickerOnFocus); if (copiedTimer) clearTimeout(copiedTimer); if (saveTimer) clearTimeout(saveTimer);});
+onUnmounted(() => {disposed = true; stopSpeech(); session.dispose(); endCardDrag(); unsubscribeConfig?.(); unsubscribeSidebar?.(); document.removeEventListener('pointerdown', closeServicePicker); document.removeEventListener('focusin', closePickerOnFocus); if (copiedTimer) clearTimeout(copiedTimer); if (saveTimer) clearTimeout(saveTimer);});
 </script>
 <style scoped>
 .translation-center { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; height: 100%; padding: 22px 26px; color: var(--ink); background: var(--surface-soft); overflow: hidden; }
@@ -337,6 +388,8 @@ onUnmounted(() => {disposed = true; session.dispose(); endCardDrag(); unsubscrib
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; padding: 0; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }.icon-button:hover:not(:disabled) { color: var(--ink); background: var(--surface-soft); border-color: var(--line); }
 .translation-editor { position: relative; display: flex; min-height: 180px; flex: 1; }.translation-editor textarea { width: 100%; height: 100%; min-height: 180px; padding: 14px 14px 52px; color: var(--ink); background: var(--surface-soft); border: 1px solid var(--line); border-radius: 10px; resize: none; font: inherit; font-size: 14px; line-height: 1.85; }.translation-editor textarea::placeholder { color: var(--muted); opacity: .85; }
 .example-button { position: absolute; bottom: 14px; left: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); cursor: pointer; font-size: 12px; }
+.source-speak-button { position: absolute; bottom: 10px; right: 10px; width: 28px; height: 28px; background: var(--surface); border-color: var(--line); }
+.source-speak-button.is-speaking, .sidebar-speak-button.is-speaking, .result-speak-button.is-speaking { color: var(--brand-strong); }
 .translation-input-meta { display: flex; justify-content: space-between; gap: 10px; margin: 10px 0 16px; font-size: 11px; color: var(--muted); }.translation-input-footer { flex: none; padding-top: 8px; }.translation-input-footer p { margin: 11px 0 0; font-size: 11px; line-height: 1.7; color: var(--muted); }
 .translate-primary-button, .translate-stop-button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 42px; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; color: var(--skin-action-text, #fff); background: var(--brand-strong); cursor: pointer; font-size: 13px; font-weight: 600; }.translate-primary-button:hover:not(:disabled) { background: var(--brand-strong); }.translate-stop-button { color: var(--ink); background: var(--surface-soft); border-color: var(--line); }.translate-primary-button kbd { font: inherit; font-size: 11px; opacity: .85; }
 .results-heading { align-items: flex-start; margin: 0 4px 14px; }.result-count { display: inline-block; margin-left: 5px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--surface-soft); vertical-align: 1px; }.results-help { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }

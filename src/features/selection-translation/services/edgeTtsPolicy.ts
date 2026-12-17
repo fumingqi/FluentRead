@@ -119,6 +119,41 @@ export function concatEdgeTtsAudio(buffers: readonly ArrayBuffer[]): ArrayBuffer
     return output.buffer;
 }
 
+const SHORT_EDGE_TTS_MP3_MAX_BYTES = 9_000;
+const EDGE_TTS_MPEG2_24K_48K_FRAME_BYTES = 144;
+const SHORT_EDGE_TTS_LEADING_SILENCE_FRAMES = 10;
+const SHORT_EDGE_TTS_TRAILING_SILENCE_FRAMES = 4;
+
+function createSilentMpeg2_24k48kMonoFrames(frameCount: number): Uint8Array {
+    const output = new Uint8Array(frameCount * EDGE_TTS_MPEG2_24K_48K_FRAME_BYTES);
+    for (let index = 0; index < frameCount; index += 1) {
+        const offset = index * EDGE_TTS_MPEG2_24K_48K_FRAME_BYTES;
+        // MPEG2 Layer III, no CRC, 48kbps, 24kHz, mono, original=1；其余字节全零即 24ms 静音帧。
+        output[offset] = 0xff;
+        output[offset + 1] = 0xf3;
+        output[offset + 2] = 0x64;
+        output[offset + 3] = 0xc4;
+    }
+    return output;
+}
+
+/**
+ * 为极短单词的 24kHz/48kbps 单声道 MPEG2 MP3 补齐极短前后静音帧（240ms + 96ms），
+ * 避免系统音频通路唤醒延迟吞掉短单词发音或让播放立即结束。
+ */
+export function padShortEdgeTtsMp3(buffer: ArrayBuffer): ArrayBuffer {
+    if (buffer.byteLength === 0 || buffer.byteLength >= SHORT_EDGE_TTS_MP3_MAX_BYTES) return buffer;
+    const bytes = new Uint8Array(buffer);
+    if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xf3 || bytes[2] !== 0x64) return buffer;
+    const leading = createSilentMpeg2_24k48kMonoFrames(SHORT_EDGE_TTS_LEADING_SILENCE_FRAMES);
+    const trailing = createSilentMpeg2_24k48kMonoFrames(SHORT_EDGE_TTS_TRAILING_SILENCE_FRAMES);
+    const output = new Uint8Array(leading.byteLength + bytes.byteLength + trailing.byteLength);
+    output.set(leading, 0);
+    output.set(bytes, leading.byteLength);
+    output.set(trailing, leading.byteLength + bytes.byteLength);
+    return output.buffer;
+}
+
 /** JWT 无法解析或缺少 exp 时使用短生命周期，避免长期复用未知 token。 */
 export function edgeTtsTokenExpiry(token: string, now = Date.now()): number {
     const fallback = now + edgeTtsLimits.fallbackTokenLifetimeMs;

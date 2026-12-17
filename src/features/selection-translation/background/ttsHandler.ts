@@ -126,6 +126,7 @@ export interface SelectionTtsBackgroundHandler<TMessage extends SelectionTtsRunt
 interface ActiveSelectionTts extends SelectionTtsRoute {
     controller: AbortController;
     playbackStarted: boolean;
+    playbackEnded?: boolean;
 }
 
 interface ActivePageSelectionTts {
@@ -265,6 +266,7 @@ export function createSelectionTtsBackgroundHandlers(
 
                 // MV3 worker 重建后仍可仅凭 offscreen 自描述消息转发结果。
                 if (state !== 'progress' && activeSelectionTts && sameSelectionTtsRoute(activeSelectionTts, route)) {
+                    if (state === 'ended') activeSelectionTts.playbackEnded = true;
                     activeSelectionTts = null;
                 }
                 const payload = {
@@ -373,6 +375,10 @@ export function createSelectionTtsBackgroundHandlers(
                             ...parseSelectionTtsRoute(active),
                         }, active.controller.signal);
                         if (activeSelectionTts !== active) {
+                            // 极短单词音频可能在 playWithOffscreen 应答前就已正常播完（ended）；不视为被 STOP 取消。
+                            if (active.playbackEnded) {
+                                return {success: true, transport: 'offscreen', voice: result.voice};
+                            }
                             // 步骤 2：STOP 可能早于 PLAY 生效；PLAY 成功返回后必须二次 STOP 清理 late playback。
                             return stopLatePlayback(active);
                         }
@@ -441,7 +447,10 @@ export function createSelectionTtsBackgroundHandlers(
                         text,
                         ...parseSelectionTtsRoute(active),
                     }, active.controller.signal);
-                    if (activeSelectionTts !== active) return stopLatePlayback(active);
+                    if (activeSelectionTts !== active) {
+                        if (active.playbackEnded) return {success: true, transport: 'offscreen'};
+                        return stopLatePlayback(active);
+                    }
                     return {success: true, transport: 'offscreen'};
                 } catch (offscreenError) {
                     const stillCurrent = activeSelectionTts === active;

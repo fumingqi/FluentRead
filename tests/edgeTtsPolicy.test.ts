@@ -6,6 +6,7 @@ import {
     edgeTtsTokenExpiry,
     edgeTtsVoiceCandidatesForLanguage,
     normalizeEdgeTtsLanguage,
+    padShortEdgeTtsMp3,
     splitEdgeTtsText,
 } from '@/src/features/selection-translation/services/edgeTtsPolicy';
 
@@ -115,5 +116,23 @@ describe('Edge TTS pure policy', () => {
         expect(edgeTtsTokenExpiry('opaque-token', now)).toBe(now + edgeTtsLimits.fallbackTokenLifetimeMs);
         expect(edgeTtsTokenExpiry('header.%%%invalid.signature', now)).toBe(now + edgeTtsLimits.fallbackTokenLifetimeMs);
         expect(edgeTtsTokenExpiry('opaque-token')).toBeGreaterThan(Date.now());
+    });
+
+    it('pads short 24kHz 48kbps mono MPEG2 MP3 clips with silent frames and leaves long or non-matching buffers untouched', () => {
+        const shortFrame = new Uint8Array(144);
+        shortFrame.set([0xff, 0xf3, 0x64, 0xc4, 0x11, 0x22], 0);
+        const padded = new Uint8Array(padShortEdgeTtsMp3(shortFrame.buffer));
+        expect(padded.byteLength).toBe(144 * 10 + 144 + 144 * 4);
+        expect(Array.from(padded.slice(0, 4))).toEqual([0xff, 0xf3, 0x64, 0xc4]);
+        expect(Array.from(padded.slice(144 * 10, 144 * 10 + 6))).toEqual([0xff, 0xf3, 0x64, 0xc4, 0x11, 0x22]);
+        expect(Array.from(padded.slice(padded.byteLength - 144, padded.byteLength - 140))).toEqual([0xff, 0xf3, 0x64, 0xc4]);
+
+        const longMp3 = new Uint8Array(9_000);
+        longMp3.set([0xff, 0xf3, 0x64, 0xc4], 0);
+        expect(padShortEdgeTtsMp3(longMp3.buffer).byteLength).toBe(9_000);
+
+        const nonMp3 = new Uint8Array([1, 2, 3, 4]);
+        expect(Array.from(new Uint8Array(padShortEdgeTtsMp3(nonMp3.buffer)))).toEqual([1, 2, 3, 4]);
+        expect(padShortEdgeTtsMp3(new ArrayBuffer(0)).byteLength).toBe(0);
     });
 });

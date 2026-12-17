@@ -243,6 +243,31 @@ describe('术语库与真实翻译编排协作', () => {
         expect(h.cache.size).toBe(0);
     });
 
+    it('本机 Ollama/自定义 Hy-MT 无用户术语时跳过自动 __FRTERM_ 占位，避免破坏常用技术词段落', async () => {
+        const h = harness('custom', 'hy-mt2-7b:latest');
+        h.config.glossaryEnabled = false;
+        const origin = 'AMD outsourced chip production to TSMC instead of Intel.';
+        h.provider.mockResolvedValueOnce('AMD 将芯片生产外包给了台积电，而不是英特尔。');
+        await expect(h.request({origin})).resolves.toBe('AMD 将芯片生产外包给了台积电，而不是英特尔。');
+        expect(h.provider).toHaveBeenCalledTimes(1);
+        expect(h.provider.mock.calls[0][0].origin).toBe(origin);
+    });
+
+    it('本机 Ollama/自定义 Hy-MT 启用用户术语但未保留占位符时回退原文直翻', async () => {
+        const h = harness('custom', 'hy-mt2-7b:latest');
+        const custom = library('overrides', '智能体', ['docs.example.com']);
+        custom.entries = [{id: 'tsmc', source: 'TSMC', target: '台积电', caseSensitive: true}];
+        h.config.glossaryLibraries = [custom];
+        const origin = 'AMD outsourced chip production to TSMC.';
+        h.provider
+            .mockResolvedValueOnce('AMD 将芯片生产外包给了某个代工厂。')
+            .mockResolvedValueOnce('AMD 将芯片生产外包给了台积电。');
+        await expect(h.request({origin})).resolves.toBe('AMD 将芯片生产外包给了台积电。');
+        expect(h.provider).toHaveBeenCalledTimes(2);
+        expect(String(h.provider.mock.calls[0][0].origin)).toContain('__FRTERM_');
+        expect(h.provider.mock.calls[1][0].origin).toBe(origin);
+    });
+
     it.each([
         ['A', `${avengers} 🥹`, true],
         ['B', `${avengers} 🥹 #avengers #ironman #spiderman #hulk💚 #captainamerica`, false],

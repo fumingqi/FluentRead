@@ -2,7 +2,7 @@
  * @file src/core/translation/prompts.ts
  *
  * 文件职责：生成页面摘要提示词、转义不可信参考中的外层协议标签、识别上下文回显并清理大模型输出中的推理标记，集中维护翻译上下文的提示协议。
- * 主要内容：buildPageSummaryPrompt 把不可信页面材料包在 webpage_context 中，buildPageSummarySystemPrompt 约束两至三句摘要，isLikelyPageContextLeak 用标记、短文本跨语言异常膨胀和有界连续片段信号触发一次重译，isDefinitePageContextLeak 仅识别可用于最终拒绝的明确回显，stripTranslationReasoning 清理 think 标签。 可核对的公开符号包括 buildPageSummaryPrompt、buildPageSummarySystemPrompt、isDefinitePageContextLeak、isLikelyPageContextLeak、stripTranslationReasoning。
+ * 主要内容：buildPageSummaryPrompt 把不可信页面材料包在 webpage_context 中，buildPageSummarySystemPrompt 约束两至三句摘要，isLikelyPageContextLeak 用标记、短文本跨语言异常膨胀和有界连续片段信号触发一次重译，isDefinitePageContextLeak 仅识别可用于最终拒绝的明确回显；isHunyuanMtModel 与 isLikelyTranslationPromptEcho 识别 Hy-MT2 的模板兼容边界，stripTranslationReasoning 在移除思考块后继续清理模型控制 token。 可核对的公开符号包括 buildPageSummaryPrompt、buildPageSummarySystemPrompt、isDefinitePageContextLeak、isLikelyPageContextLeak、isHunyuanMtModel、isLikelyTranslationPromptEcho、stripTranslationReasoning。
  * 模块边界：本文件属于可独立测试的 core 候选领域；可以读取传入 DOM 以计算结果，但不访问配置存储、不调用 provider、不注册页面监听器，也不负责译文渲染或 feature 生命周期。
  */
 
@@ -180,7 +180,92 @@ export function isDefinitePageContextLeak(origin: string, result: string, pageCo
     return false;
 }
 
-/** 去除模型可能泄漏到译文中的思考标签，避免把推理过程渲染进页面。 */
+/** 仅匹配 Hy-MT 系列模型标识，避免普通模型名称中的通用片段被误判。 */
+export function isHunyuanMtModel(model: string): boolean {
+    return /(?:^|[/:_.-])(?:hunyuan[-_]?mt|hy[-_]?mt(?:\d+(?:\.\d+)?)?)(?:-|$|[/:_.])/iu.test(model);
+}
+
+const TRANSLATION_PROMPT_ECHO_MARKERS = [
+    /(?:请|請)(?:将|將)以下(?:文本|内容|內容|文字).{0,40}(?:翻译|翻譯|译|譯)/iu,
+    /(?:您|你)(?:想要|需要|要)(?:翻译|翻譯)(?:的)?(?:文本|内容|內容|文字|语句|語句)/iu,
+    /translate\s+the\s+following\s+(?:text|content).{0,60}(?:into|to)/iu,
+    /(?:what|which)\s+text\s+(?:would\s+you\s+like|do\s+you\s+want)\s+to\s+translate/iu,
+    /(?:professional|authentic).{0,30}machine\s+translation\s+engine/iu,
+    /(?:作为|作為)(?:一款|一个|一個)?.{0,12}(?:专业|專業).{0,20}(?:真实|真實).{0,20}(?:机器|機器)(?:翻译|翻譯)引擎/iu,
+    /(?:准确完整地翻译|準確完整地翻譯|accurately\s+and\s+completely\s+translate)/iu,
+    /(?:我|本模型)(?:会|會|将|將).{0,30}(?:翻译|翻譯)(?:成|为|為)/iu,
+    /(?:我|本模型).{0,20}(?:能够|能夠|可以|能).{0,30}(?:各种语言|各種語言|文本|内容|內容).{0,30}(?:翻译|翻譯)(?:成|为|為)/iu,
+    /(?:i|this\s+model).{0,30}(?:can|am\s+able\s+to).{0,60}translate.{0,60}(?:target\s+language|different\s+languages)/iu,
+] as const;
+
+const DEFINITE_SINGLE_LINE_PROMPT_ECHO = /^(?:(?:好的|当然|當然|明白)[，,。！!]?\s*)?(?:我|本模型)(?:会|會|将|將|可以|能够|能夠)?(?:帮|幫)?(?:您|你)?(?:把|将|將)?(?:这|這|以下|该|該)?(?:段|句|些)?(?:文字|文本|内容|內容|话|話)?(?:翻译|翻譯)(?:成|为|為)[^。\n]{1,24}[。！!]?$/iu;
+
+/**
+ * 专用翻译模型偶尔会把 system/user 指令一并当成翻译任务继续生成。
+ * 单个指令词也可能属于正常网页正文，因此常规文本需至少命中两个独立信号才触发兼容重试；
+ * 但整段仅为“我会帮你把这段文字翻译成简体中文。”这类元回复且原文未提及翻译时，直接判定为回显。
+ */
+export function isLikelyTranslationPromptEcho(text: string, origin = ''): boolean {
+    const trimmed = text.trim();
+    if (trimmed.length <= 80
+        && DEFINITE_SINGLE_LINE_PROMPT_ECHO.test(trimmed)
+        && !/\btranslat(?:e|ion|ing)\b|翻译|翻譯/iu.test(origin)) {
+        return true;
+    }
+    let matches = 0;
+    for (const marker of TRANSLATION_PROMPT_ECHO_MARKERS) {
+        if (marker.test(text) && ++matches >= 2) return true;
+    }
+    return false;
+}
+
+/**
+ * Hy-MT 系列在翻译短片段时偶尔会凭空泄漏训练语料中的 HTML 标签（如 <b>、</p>、<a name="...">、< b | /b >）
+ * 或前置角色标签（如“助手：”）。仅当原文自身不含对应标签时剥离，避免误伤正文或代码片段。
+ */
+export function stripHallucinatedHtmlTags(origin: string, translated: string): string {
+    let result = translated;
+    if (!/^\s*(?:assistant|助手)\s*[:：]/iu.test(origin)) {
+        result = result.replace(/^\s*(?:助手|Assistant)\s*[:：]\s*/iu, '');
+    }
+    if (!/\btranslat(?:e|ion|ing)\b|翻译|翻譯/iu.test(origin)) {
+        result = result.replace(/^\s*(?:我已(?:经|經)?(?:将|將|把)?(?:该|該|这|這|以下)?(?:段)?(?:文本|文字|内容|內容)?(?:翻译|翻譯)(?:成|为|為)[^：:\n]{1,16}|以下是(?:翻译|翻譯)(?:后的)?(?:结果|結果|文本))\s*[:：]\s*/iu, '');
+    }
+    if (/<[a-z/!]/iu.test(origin)) return result.trim();
+    return result
+        .replace(/<\s*[a-z]{1,8}\s*[|｜]\s*\/?\s*[a-z]{1,8}\s*>/giu, '')
+        .replace(/<\s*\/?\s*(?:a|b|i|u|em|strong|p|div|span|small|mark|sub|sup|font|blockquote|li|ul|ol|h[1-6])(?:\s+[^<>]{0,160})?\s*\/?>/giu, '')
+        // 清理末尾被截断的未闭合 HTML 标签碎片（如 "< a"、"</p"）。
+        .replace(/\s*<\s*\/?\s*(?:a|b|i|u|em|strong|p|div|span|small|mark|sub|sup|font|blockquote|li|ul|ol|h[1-6]|br)\b[^<>]{0,80}$/giu, '')
+        .replace(/[ \t]{2,}/gu, ' ')
+        .trim();
+}
+
+/** 去除模型可能泄漏到译文中的思考标签、外层协议标签和控制 token，避免把推理或特殊标记渲染进页面。 */
 export function stripTranslationReasoning(text: string): string {
-    return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const withoutReasoning = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+    // Hy-MT 系列在不同量化运行时可能使用 ASCII/全角竖线、尖括号/书名号、缺失前导尖括号或含 U+FFFD 的残缺控制 token。
+    // 正常响应把译文放在标记前，异常响应也可能先输出标记再给译文。
+    // 因此按标记切段并跳过空段/模板段，不能无条件丢弃标记后的全部内容。
+    const controlToken = /<\s*\/?\s*\uFFFD*[|｜]\s*[^<>\n]{1,80}[|｜]\s*>|[<＜]\s*[\p{P}\p{S}\uFFFD]{1,6}\s*hy[_-][a-z0-9_▁-]+(?:\s*[\p{P}\p{S}\uFFFD]+)*|\uFFFD*[|｜]\s*hy[_-][a-z0-9_▁-]+(?:\s*[\p{P}\p{S}\uFFFD]+)*|<\/?hy_[a-z0-9_▁]+>|<\s*\/?\s*[^\p{L}\p{N}\s<>]{1,16}\s*>/giu;
+    const outerWrapperTag = /^(?:\s*<(?:source|target|response|translation|output)>\s*)+|(?:\s*<\/(?:source|target|response|translation|output)>\s*)+$/giu;
+    for (const segment of withoutReasoning.split(controlToken)) {
+        let cleaned = segment
+            .replace(/<\s*\/?\s*br\s*\/?>/giu, '\n')
+            // 清理句子中间或末尾由量化 BPE 控制符截断残留的 "<\uFFFD" 与孤立替换字符 "\uFFFD"。
+            .replace(/<\s*\uFFFD+/gu, '')
+            .replace(/\uFFFD+/gu, '')
+            // 某些量化运行时在命中 stop 词后会在末尾残留 "<｠"、"<》"、"</"、"｜" 等残缺控制前缀。
+            .replace(/\s*<\s*[|｜｠》/]+(?:[\p{P}\p{S}\s]*)?$/u, '')
+            .replace(/\s*｜\s*$/u, '')
+            .replace(/\s*<\s*\/?\s*[\p{P}\p{S}]{1,16}\s*>\s*$/u, '')
+            .trim();
+        let previous = '';
+        while (cleaned && cleaned !== previous) {
+            previous = cleaned;
+            cleaned = cleaned.replace(outerWrapperTag, '').trim();
+        }
+        if (cleaned) return cleaned;
+    }
+    return '';
 }

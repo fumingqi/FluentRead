@@ -56,6 +56,7 @@ import {
 import {createTranslationRequestScheduler} from '@/src/services/translation/requestScheduler';
 import {setRuntimeFetch} from '@/src/platform/http/runtime';
 import {createTranslationBroker} from '@/src/services/translation/broker';
+import {createTranslationIdentityPolicy} from '@/src/services/translation/requestIdentity';
 import type {TranslationModelUsageObservation} from '@/src/services/translation/types';
 
 function successResponse(text = '译文') {
@@ -141,6 +142,210 @@ describe.each([['locked SDK', translateWithSdk], ['standalone HTTP', translateWi
       expect(body).toMatchObject({...expected, service_tier: 'fast', reasoning_effort: 'none', stream: false});
       expect(body).not.toHaveProperty('max_completion_tokens' in expected ? 'max_tokens' : 'max_completion_tokens');
     }
+  });
+
+  it('Hy-MT 使用官方单轮 user 模板，并在提示词回显时提高温度重试', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    mockConfig.customBody[services.custom] = JSON.stringify({stop: ['LOCAL_END', '', 3]});
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return successResponse(bodies.length === 1
+        ? '请将以下文本翻译成简体中文：作为专业的、真实的机器翻译引擎，我会将您提供的文本准确完整地翻译成简体中文。<|hy_end_of_sentence|>人工智能正在改变我们的生活。'
+        : '人工智能正在改变我们的生活。');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'Artificial intelligence is changing our lives.',
+    }, mockConfig))).resolves.toBe('人工智能正在改变我们的生活。');
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].stop).toEqual(expect.arrayContaining([
+      'LOCAL_END',
+      '<|hy_end_of_sentence|>',
+      '<｜hy_end_of_sentence｜>',
+      '</hy_end_of_sentence>',
+      '｜hy_',
+      '|hy-',
+    ]));
+    expect(bodies[0].stop).not.toContain('');
+    expect(bodies[0].messages).toHaveLength(1);
+    expect(bodies[0].messages[0]).toEqual({
+      role: 'user',
+      content: expect.stringContaining('将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\nArtificial intelligence is changing our lives.'),
+    });
+    expect(bodies[0].messages[0].content).not.toContain('<source>');
+    expect(bodies[0].temperature).toBe(0);
+    expect(bodies[1].temperature).toBe(0.3);
+  });
+
+  it('Hy-MT 首轮返回空内容时自动切换备用英文模板并提高温度兜底重试', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return successResponse(bodies.length === 1 ? '' : '<target>这很不正常。</target>');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'There is something very wrong with this.',
+    }, mockConfig))).resolves.toBe('这很不正常。');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].temperature).toBe(0);
+    expect(bodies[0].messages[0].content).toContain('将以下文本翻译为简体中文');
+    expect(bodies[1].temperature).toBe(0.3);
+    expect(bodies[1].messages[0].content).toContain('Translate the following segment into Simplified Chinese');
+  });
+
+  it('Hy-MT 整段中英文模板均返回空串时自动按句拆分兜底恢复', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      if (bodies.length <= 2) return successResponse('');
+      return successResponse(bodies.length === 3 ? '第一句译文。' : '第二句译文。');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'First sentence about Itanium. Second sentence about AMD64.',
+    }, mockConfig))).resolves.toBe('第一句译文。第二句译文。');
+    expect(bodies).toHaveLength(4);
+    expect(bodies[2].messages[0].content).toContain('First sentence about Itanium.');
+    expect(bodies[3].messages[0].content).toContain('Second sentence about AMD64.');
+  });
+
+  it('Hy-MT 单条超长复合句双模板均返回空串时按从句边界递归二分恢复', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      if (bodies.length <= 2) return successResponse('');
+      return successResponse(bodies.length === 3 ? '律师很喜欢WordPerfect，' : '而会计们非常喜欢Lotus 123。');
+    });
+
+    const longSentence = 'Lawyers really loved WordPerfect for legal drafting, while accountants really loved Lotus 123 and QuattroPro';
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: longSentence,
+    }, mockConfig))).resolves.toBe('律师很喜欢WordPerfect，而会计们非常喜欢Lotus 123。');
+    expect(bodies).toHaveLength(4);
+    expect(bodies[2].messages[0].content).toContain('Lawyers really loved WordPerfect for legal drafting,');
+    expect(bodies[3].messages[0].content).toContain('while accountants really loved Lotus 123 and QuattroPro');
+  });
+
+  it('Hy-MT 多段文本按原始换行逐段翻译并保留段落分隔', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return successResponse(bodies.length === 1
+        ? '第一段译文。'
+        : '我已将文本翻译为简体中文：第二段译文。');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'First paragraph about GPU.\n\nSecond paragraph about KV cache.',
+    }, mockConfig))).resolves.toBe('第一段译文。\n\n第二段译文。');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].messages[0].content).toContain('First paragraph about GPU.');
+    expect(bodies[1].messages[0].content).toContain('Second paragraph about KV cache.');
+  });
+
+  it('Hy-MT 短词组使用词组模板、限制 max_tokens，并在异常长篇续写时切换备用模板重试', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return successResponse(bodies.length === 1
+        ? '答案是：该产品可以降低血液中的胆固醇含量，从而帮助降低高血压的风险，保持血管通畅，避免血管堵塞，防止动脉粥样硬化斑块的形成。'
+        : '答案');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'Answer',
+    }, mockConfig))).resolves.toBe('答案');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].messages[0].content).toBe('将以下词组翻译为简体中文，只输出译文：\nAnswer');
+    expect(bodies[0].max_tokens).toBeLessThanOrEqual(64);
+    expect(bodies[0].stop).toEqual(expect.arrayContaining(['\n', '<br>', 'hy_End', '<｠', '<》']));
+    expect(bodies[1].messages[0].content).toContain('Translate the following segment into Simplified Chinese');
+    expect(bodies[1].stop).not.toContain('\n');
+  });
+
+  it('Hy-MT2 残留控制 token 在正常译文后直接清理，不增加请求', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const fetchMock = vi.fn().mockResolvedValue(successResponse(
+      '请跟我来。\n</ | | hy_end_of_sentence| >如果您还需要帮助，请告诉我。',
+    ));
+    setRuntimeFetch(fetchMock);
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'Follow me.',
+    }, mockConfig))).resolves.toBe('请跟我来。');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('Hy-MT2 控制 token 位于译文之前时保留后续有效译文', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const fetchMock = vi.fn().mockResolvedValue(successResponse(
+      '</ | | hy_end_of_sentence| >\n请跟我来。',
+    ));
+    setRuntimeFetch(fetchMock);
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({
+      origin: 'Follow me.',
+    }, mockConfig))).resolves.toBe('请跟我来。');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('Hy-MT2 回显重试保留字符串停止词，并在本地拆解与回填 FluentRead 槽标记', async () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    mockConfig.customBody[services.custom] = JSON.stringify({stop: 'LOCAL_END'});
+    const origin = '___FLUENTREAD_page_1_BEGIN___Follow me.___FLUENTREAD_page_1_END___';
+    const bodies: Record<string, any>[] = [];
+    setRuntimeFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return successResponse(bodies.length === 1
+        ? '您想要翻译的文本是什么？作为一款专业的、真实的机器翻译引擎，我能够将各种语言的文本准确准确地翻译成目标语言。'
+        : '请跟我来。');
+    });
+
+    await expect(translateWithOpenAICompatibleAiSdk(withProviderSnapshot({origin}, mockConfig)))
+      .resolves.toBe('___FLUENTREAD_page_1_BEGIN___请跟我来。___FLUENTREAD_page_1_END___');
+    expect(bodies[0].stop).toEqual(expect.arrayContaining([
+      'LOCAL_END',
+      '</source>',
+      '<|hy_end_of_sentence|>',
+      '<｜hy-Assistant｜>',
+    ]));
+    expect(bodies[0].messages[0].content).toContain('Follow me.');
+    expect(bodies[0].messages[0].content).not.toContain('___FLUENTREAD_');
+    expect(bodies[1].messages[0].content).not.toContain('___FLUENTREAD_');
+  });
+
+  it('Hy-MT2 兼容策略进入缓存身份，避免复用修复前的提示词结果', () => {
+    mockConfig.model[services.custom] = 'hy-mt2-7b:latest';
+    const policy = createTranslationIdentityPolicy({
+      resolveConfiguredModel,
+      serviceTypes: servicesType,
+      endpointResolver: {resolveOpenAICompatibleEndpoint, aiSdkTransportProfile: 'ai-sdk'},
+      buildTranslationCacheKey: identity => JSON.stringify(identity),
+    });
+    const execution = {
+      config: createTranslationProviderConfigSnapshot(mockConfig),
+      service: services.custom,
+      sourceLanguage: 'en',
+      targetLanguage: 'zh-Hans',
+      enableAIContext: false,
+      nativeBatchEnabled: false,
+      thinking: false,
+    };
+    expect(JSON.parse(policy.buildCacheKey(execution, 'hello', '', '', 'single')))
+      .toMatchObject({hyMtCompatibilityPolicy: {version: 15}});
+
+    mockConfig.model[services.custom] = 'base-model';
+    const regularExecution = {...execution, config: createTranslationProviderConfigSnapshot(mockConfig)};
+    expect(JSON.parse(policy.buildCacheKey(regularExecution, 'hello', '', '', 'single')))
+      .not.toHaveProperty('hyMtCompatibilityPolicy');
   });
 
   beforeEach(() => {

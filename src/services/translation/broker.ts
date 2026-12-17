@@ -53,6 +53,7 @@ import {normalizeAiRequestTimeoutMs} from '@/src/core/config/aiRequestTimeout';
 import {isGlossaryOnlyResult, prepareGlossaryRequest, prepareLiteralEmojiRetry, shouldKeepCommonWebTermLabel} from './glossaryProtection';
 import {
     isDefinitePageContextLeak,
+    isHunyuanMtModel,
     isLikelyPageContextLeak,
 } from '@/src/core/translation/prompts';
 import {buildPageSummaryReference} from '@/src/core/translation/pageSummaryReference';
@@ -583,12 +584,24 @@ export function createTranslationBroker(deps: TranslationBrokerDependencies): Tr
         try {
             return await invoke();
         } catch (error) {
-            if (execution.service !== services.siliconCloud || serializeTranslationError(error).code !== 'GLOSSARY_PLACEHOLDER_INVALID'
-                || getTranslationImageInput(message)
-                || getEffectiveRequestModel(execution.config, execution.service, message.modelOverride) !== 'tencent/Hunyuan-MT-7B') throw error;
-            const restoreLiteralEmoji = prepareLiteralEmojiRetry(message, execution.config);
-            if (!restoreLiteralEmoji) throw error;
-            return invoke(restoreLiteralEmoji);
+            const effectiveModel = getEffectiveRequestModel(execution.config, execution.service, message.modelOverride);
+            if (serializeTranslationError(error).code !== 'GLOSSARY_PLACEHOLDER_INVALID' || getTranslationImageInput(message)) {
+                throw error;
+            }
+            if (execution.service === services.siliconCloud && effectiveModel === 'tencent/Hunyuan-MT-7B') {
+                const restoreLiteralEmoji = prepareLiteralEmojiRetry(message, execution.config);
+                if (!restoreLiteralEmoji) throw error;
+                return invoke(restoreLiteralEmoji);
+            }
+            if (execution.service !== services.siliconCloud && isHunyuanMtModel(effectiveModel)
+                && execution.config.glossaryMatchContext?.context !== 'document'
+                && typeof message.origin === 'string') {
+                return invoke((result: unknown) => {
+                    if (typeof result !== 'string') throw error;
+                    return result;
+                });
+            }
+            throw error;
         }
     }
 
@@ -657,6 +670,14 @@ export function createTranslationBroker(deps: TranslationBrokerDependencies): Tr
                     const operation = Promise.resolve().then(async () => {
                         throwIfRequestAborted(execution.abortSignal);
                         if (restoreLiteralEmoji) return restoreLiteralEmoji(await provider({...providerMessage}));
+                        // 本机/自定义 Hy-MT 专用翻译模型无法稳定保留 __FRTERM_ 哈希占位符；
+                        // 无用户自定义术语时直接送翻原文，避免常用技术词自动占位导致空响应或占位符校验失败。
+                        const bypassAutomaticPlaceholders = execution.service !== services.siliconCloud
+                            && isHunyuanMtModel(model)
+                            && !getTranslationImageInput(message)
+                            && execution.config.glossaryMatchContext?.context !== 'document'
+                            && !(execution.config.glossaryTerms?.length);
+                        if (bypassAutomaticPlaceholders) return provider({...providerMessage});
                         const protectedRequest = prepareGlossaryRequest(providerMessage, execution.config);
                         return protectedRequest.restore(await provider({...protectedRequest.message}));
                     });

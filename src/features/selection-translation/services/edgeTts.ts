@@ -19,6 +19,7 @@ import {
   concatEdgeTtsAudio,
   edgeTtsTokenExpiry,
   edgeTtsVoiceCandidatesForLanguage,
+  padShortEdgeTtsMp3,
   splitEdgeTtsText,
 } from './edgeTtsPolicy';
 
@@ -149,10 +150,14 @@ async function synthesizeWithVoice(voice: string, endpoint: EndpointToken, chunk
       cancelUnreadResponseBody(response);
       throw new Error(`Edge TTS synthesis failed (${voice}): ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`);
     }
-    audioBuffers.push(await response.arrayBuffer());
+    const audioBuffer = await response.arrayBuffer();
+    if (audioBuffer.byteLength === 0) {
+      throw new Error(`Edge TTS synthesis returned empty audio (${voice})`);
+    }
+    audioBuffers.push(audioBuffer);
   }
   throwIfAborted(signal);
-  return { audio: concatEdgeTtsAudio(audioBuffers), contentType: 'audio/mpeg', voice };
+  return { audio: padShortEdgeTtsMp3(concatEdgeTtsAudio(audioBuffers)), contentType: 'audio/mpeg', voice };
 }
 
 export async function synthesizeEdgeTts(text: string, language: string, preferredVoices: unknown = [], signal?: AbortSignal): Promise<EdgeTtsAudio> {

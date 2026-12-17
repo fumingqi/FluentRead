@@ -8,6 +8,7 @@ import {getElementTagName, isDocumentSurfaceNoTranslateShell, isTopLevelApplicat
 import {getChineseScript, normalizeChineseLanguageCode} from '@/src/core/language/chinese';
 import {isLanguageCodeMatch, normalizeDetectedLanguageCode} from '@/src/core/language/codes';
 import {isTextInLanguage, shouldSkipChineseSelection} from '@/src/core/language/detect';
+import {identifyTextLanguage} from '@/src/core/language/identify';
 
 export interface SelectionRect {
     top: number;
@@ -351,7 +352,17 @@ function isIntrinsicallyExcludedSelectionElement(element: Element, editableRoot:
     return isEditableSelectionElement(element) && !isWithinEditableSelectionRoot(element, editableRoot);
 }
 
-function isSelectionExcludedElement(element: Element | null, editableRoot: Element | null = null): boolean {
+function isAllowedTranslatedContentMarker(element: Element, allowTranslatedContent: boolean): boolean {
+    if (!allowTranslatedContent) return false;
+    return element.matches('.fluent-read-bilingual-content,.fluent-read-single-slot,.fluent-read-single-content')
+        && !element.matches('.fluent-read-loading,.fluent-read-retry-wrapper,[data-fluent-read-ui],[aria-hidden="true"]');
+}
+
+function isSelectionExcludedElement(
+    element: Element | null,
+    editableRoot: Element | null = null,
+    allowTranslatedContent = false,
+): boolean {
     if (!element) return false;
     let current: Element | null = element;
     while (current) {
@@ -370,6 +381,10 @@ function isSelectionExcludedElement(element: Element | null, editableRoot: Eleme
     while (excluded) {
         // DeepSeek 等页面在 html/body 上禁止浏览器整页翻译；显式划词仍可读取正文。
         // 文档根禁译标记可放行；UI、隐藏、本地禁译标记和授权编辑宿主之外的编辑边界仍逐层检查。
+        if (isAllowedTranslatedContentMarker(excluded, allowTranslatedContent)) {
+            excluded = excluded.parentElement?.closest(selectionExcludedSelector) ?? null;
+            continue;
+        }
         const shell = isDocumentSurfaceNoTranslateShell(excluded) ||
             excluded !== element && isTopLevelApplicationShell(excluded);
         if ((!shell && !isAllowedEditableSelectionMarker(excluded, editableRoot))
@@ -515,24 +530,29 @@ function isTextlessSelectionDecoration(element: Element): boolean {
  * 划词翻译处理用户主动选中的正文与代码文字，不处理交互控件；显式启用编辑区时只放行
  * 完整位于同一宿主内的选区。检查两端与实时 DOM 中相交且具有可见几何的排除元素，跳过空装饰图标。
  */
-export function shouldIgnoreSelection(range: Range, allowEditableSelection = false): boolean {
+export function shouldIgnoreSelection(
+    range: Range,
+    allowEditableSelection = false,
+    allowTranslatedContent = false,
+): boolean {
     const editableRoot = allowEditableSelection ? getSharedEditableSelectionRoot(range) : null;
     const unselectedEnd = firstUnselectedSelectionEnd(range);
     const boundaries = [
         elementFromSelectionNode(range.startContainer),
         elementFromSelectionNode(unselectedEnd ? unselectedEnd.parentNode : range.endContainer),
     ];
-    if (boundaries.some(element => isSelectionExcludedElement(element, editableRoot) &&
+    if (boundaries.some(element => isSelectionExcludedElement(element, editableRoot, allowTranslatedContent) &&
         !(element && isInlineSelectionFormulaPart(element)))) return true;
 
     try {
         for (const element of selectionExcludedDescendants(range, unselectedEnd)) {
             try {
+                if (isAllowedTranslatedContentMarker(element, allowTranslatedContent)) continue;
                 if (!isIntrinsicallyExcludedSelectionElement(element, editableRoot) &&
                     (isDocumentSurfaceNoTranslateShell(element) || isTopLevelApplicationShell(element)
                         || isAllowedEditableSelectionMarker(element, editableRoot)) &&
                     !isSelectionNonMarkerExcluded(element, editableRoot)) continue;
-                if (!isSelectionExcludedElement(element, editableRoot)) continue;
+                if (!isSelectionExcludedElement(element, editableRoot, allowTranslatedContent)) continue;
                 if (isInlineSelectionFormulaPart(element)) continue;
                 if (isTextlessSelectionDecoration(element)) continue;
                 if (range.intersectsNode(element) && hasNonZeroClientRect(element)) return true;
@@ -632,6 +652,51 @@ export function normalizeSpeechLanguage(language: string | undefined, fallback =
 
     if (Object.hasOwn(aliases, lower)) return aliases[lower];
     return /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(normalized) ? normalized : fallback;
+}
+
+const SUPPORTED_LATIN_DIACRITIC_GUESSES = new Set(['fr', 'de', 'es', 'it', 'pt']);
+
+/**
+ * 为朗读解析可靠的 BCP-47 语言码。
+ * 显式语言直接规范化；auto 模式下只采信可信语言识别结果，避免 franc-min 对短单词
+ * 误判成索马里语/荷兰语/壮语等无语音音色的语言导致短单词发声直接失败。
+ */
+export function resolveSpeechLanguage(
+    text: string,
+    configuredLanguage?: string,
+    fallback = 'en-US',
+): string {
+    const normalizedConfigured = String(configuredLanguage ?? '').trim();
+    const configuredLower = normalizedConfigured.toLowerCase();
+    if (normalizedConfigured && !['auto', 'detect', 'unknown', 'und'].includes(configuredLower)) {
+        return normalizeSpeechLanguage(normalizedConfigured, fallback);
+    }
+
+    const clean = text.trim();
+    const normalizedFallback = normalizeSpeechLanguage(fallback, 'en-US');
+    if (!clean) return normalizedFallback;
+
+    const identification = identifyTextLanguage(clean);
+    if (identification.status === 'identified') {
+        const detected = identification.languages.length === 1 ? identification.languages[0]! : 'cmn';
+        return normalizeSpeechLanguage(detected, normalizedFallback);
+    }
+
+    if (/[\u3040-\u30ff]/u.test(clean)) return 'ja-JP';
+    if (/[\uac00-\ud7af]/u.test(clean)) return 'ko-KR';
+    if (/\p{Script=Han}/u.test(clean)) return 'zh-CN';
+    if (/\p{Script=Cyrillic}/u.test(clean)) return 'ru-RU';
+
+    if (/[äöüßÄÖÜ]/u.test(clean)) return 'de-DE';
+    if (/[ñ¿¡Ñ]/u.test(clean)) return 'es-ES';
+    if (/[ãõÃÕ]/u.test(clean)) return 'pt-BR';
+    if (/[àâæçèêëîïôœùûÿÀÂÆÇÈÊËÎÏÔŒÙÛÜŸ]/u.test(clean)) return 'fr-FR';
+    if (/[áéíóúÁÉÍÓÚ]/u.test(clean) && identification.bestGuess
+        && SUPPORTED_LATIN_DIACRITIC_GUESSES.has(identification.bestGuess.toLowerCase())) {
+        return normalizeSpeechLanguage(identification.bestGuess, normalizedFallback);
+    }
+
+    return normalizedFallback;
 }
 
 function clamp(value: number, min: number, max: number): number {

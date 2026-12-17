@@ -8,7 +8,7 @@
  * 通知布局：收藏与语音设置通知沿用安全可见视口订阅，触摸动作保留完整命中区；通知不增加独立监听或请求。
  * 极矮视口：同一卡片改为整卡滚动并收紧顶栏间距，保留输入与请求、手动几何和语音状态；Safari 键盘视口变化后仅在当前有限窗口内滚动卡片自身显露原聚焦输入，主动操作取消待处理显露；恢复尺寸后沿用原定位，不增加监听或计时器。
  * 文件职责：实现划词翻译的主要页面组件，覆盖选区捕获、触摸原生句柄稳定等待、避开原生菜单上下区域的行侧入口、可见视口与安全区定位、后台及宿主恢复来源校验、图标/小点/悬停/快捷键/仅右键菜单/直接弹出、原生菜单可信选区恢复与重复请求复用、翻译与词卡展示、免费 AI 讲解的显式启用、朗读、收藏选中的单词/表达/句子、双语分享卡片、鉴权服务配置入口、重试和关闭。
- * 主要内容：相同译文保留原文且不重复展示；Firefox 触摸入口为原生手柄保留独立侧距，以绑定来源快照的可信触摸处理缺少 click 的情况并取消拖动；Safari/Firefox 触摸入口成功开卡后保留当前快照并清空同一原生选区，异步空选区不误关卡片；组件管理可信手势、已关闭选区与选择丢失宽限、继续阅读或复制原文时自动收起、请求 token、按既有错误种类显示有限提示并仅为当前鉴权失败提供通用设置入口、行内代码保护与纯文本安全渲染、按标签页页面缩放补偿的弹窗定位、空白拖动、边角缩放、主题及可换行的多语言标题；普通译文先于完整原文，单行可横向滚动的导航与右侧固定分享、收藏、关闭及更多操作把高度留给正文，次级菜单按可见窗口覆盖显示；指针移动按帧合并并在结束时提交最后位置，已定位卡片不重复读取选区几何；富文本 UTF-16 跟读偏移一次计算并复用；默认过滤同语言选区，按配置开放中英反向入口，翻译方向始终按现有语言配置判断；统一卡片默认显示翻译并以同一导航进入学习；首次定位后保持弹窗锚点，手动尺寸下内容与播放状态变化只影响内部布局；闲置语音栏不占空间，自动卡生成与播放期间按底栏实际高度自然增高，达到视口上限后正文独立滚动；学习短回答自然收拢、长回答受高度上限约束，完整原文和译文按需对照并允许翻译继续完成；单词先展示原文与可用词卡，再补充辅助释义，以紧凑状态提示等待、未命中与网络失败；关闭或更换选区取消等待并阻止旧响应覆盖新结果；区分语音生成和播放，按实际音频时钟或浏览器词边界显示完整词高亮，并提供真实音频时间与前后 5 秒跳转。
+ * 主要内容：相同译文保留原文且不重复展示；Firefox 触摸入口为原生手柄保留独立侧距，以绑定来源快照的可信触摸处理缺少 click 的情况并取消拖动；Safari/Firefox 触摸入口成功开卡后保留当前快照并清空同一原生选区，异步空选区不误关卡片；组件管理可信手势、已关闭选区与选择丢失宽限、继续阅读或复制原文时自动收起、请求 token、按既有错误种类显示有限提示并仅为当前鉴权失败提供通用设置入口、行内代码保护与纯文本安全渲染、按标签页页面缩放补偿的弹窗定位、空白拖动、边角缩放、主题及可换行的多语言标题；普通译文先于完整原文，单行可横向滚动的导航与右侧固定分享、收藏、关闭及更多操作把高度留给正文，次级菜单按可见窗口覆盖显示；指针移动按帧合并并在结束时提交最后位置，已定位卡片不重复读取选区几何；富文本 UTF-16 跟读偏移一次计算并复用；默认过滤同语言选区，按配置开放中英反向入口，翻译方向始终按现有语言配置判断；统一卡片默认显示翻译并以同一导航进入学习；首次定位后保持弹窗锚点，手动尺寸下内容与播放状态变化只影响内部布局；常规视口下底部语音状态栏固定预留高度以保持点击朗读时弹窗稳定不跳动，极矮视口下闲置时自动收起，达到视口上限后正文独立滚动；学习短回答自然收拢、长回答受高度上限约束，完整原文和译文按需对照并允许翻译继续完成；单词先展示原文与可用词卡，再补充辅助释义，以紧凑状态提示等待、未命中与网络失败；关闭或更换选区取消等待并阻止旧响应覆盖新结果；区分语音生成和播放，按实际音频时钟或浏览器词边界显示完整词高亮，并提供真实音频时间与前后 5 秒跳转。
  * 材料关联：主动收藏与阅读时捕获当前选区的稳定来源和文本位置，词书真实保存后才关联材料引用，隐私窗口不采集。
  * 词典来源：配置切换时只撤销并重查词卡，保留普通译文与学习会话，旧来源的迟到结果不能覆盖新来源。
  * 语音边界：单词朗读在仅本地模式下跳过词典外部音频，由既有后台本地语音链路处理失败与模型提示。
@@ -170,7 +170,7 @@
           <div v-if="error && (translationResult || wordCard)" class="fr-inline-error"><span>{{ error }}</span><span class="fr-error-actions"><button type="button" @click="retryTranslation">重试</button><button v-if="isAuthenticationErrorCurrent(authenticationError)" type="button" :disabled="!!openingAuthenticationSettings" @click="openAuthenticationSettings">{{ translateLegacy('配置服务') }}</button></span></div>
         </div>
       </div>
-      <div class="fr-playing-status" :class="{'is-idle': !isPlaying && !isPreparingAudio}" :aria-hidden="!isPlaying && !isPreparingAudio" :aria-busy="isPreparingAudio" role="status">
+      <div class="fr-playing-status" :class="{'is-idle': !isPlaying && !isPreparingAudio}" :data-idle-label="translateLegacy('语音播报就绪')" :aria-hidden="!isPlaying && !isPreparingAudio" :aria-busy="isPreparingAudio" role="status">
         <template v-if="isPlaying || isPreparingAudio">
           <span class="fr-playing-label"><template v-if="isPreparingAudio">正在生成语音…</template><template v-else>正在播放{{ currentAudioKind === 'source' ? '原文' : currentAudioKind === 'word' ? '单词' : '译文' }}</template></span>
           <div class="fr-playback-controls">
@@ -209,7 +209,8 @@ import { matchesConfiguredHotkey, matchesModifierOnlyHotkey, resolveConfiguredHo
 import {describePartOfSpeech} from '@/src/core/language/partOfSpeech';
 import type { WordCardData, WordPronunciation } from '@/src/features/selection-translation/services/wordDictionary';
 import { isSingleEnglishWord, normalizeEnglishWord } from '@/src/features/selection-translation/services/wordNormalization';
-import { calculateSelectionPopupPosition, chooseSelectionRect, getSelectionPopupAnchor, getEditableSelectionRoot, getSelectionPresentationDelayRemaining, readSelectionParts, translateSelectionParts, normalizeSpeechLanguage, reconcileSelectionPresentation, resolveSelectionDictionaryFallback, resolveSelectionVocabularyAnswer, selectionReverseTarget, SelectionRequestTokenGate, shouldIgnoreSelection, summarizeSelectionContext, type SelectionAnswerCandidate, type SelectionContentRequest, type SelectionRect, type SelectionTextPart } from '@/src/features/selection-translation/core';
+import { calculateSelectionPopupPosition, chooseSelectionRect, getSelectionPopupAnchor, getEditableSelectionRoot, getSelectionPresentationDelayRemaining, readSelectionParts, translateSelectionParts, normalizeSpeechLanguage, resolveSpeechLanguage, reconcileSelectionPresentation, resolveSelectionDictionaryFallback, resolveSelectionVocabularyAnswer, selectionReverseTarget, SelectionRequestTokenGate, shouldIgnoreSelection, summarizeSelectionContext, type SelectionAnswerCandidate, type SelectionContentRequest, type SelectionRect, type SelectionTextPart } from '@/src/features/selection-translation/core';
+import {readVisibleTranslationRoot} from '@/src/features/full-page-translation/content/visibleTranslation';
 import {
   createSelectionTtsClientRequestId,
 } from '@/src/features/selection-translation/protocol';
@@ -246,8 +247,8 @@ const shareCardAvailable = isShareCardMounted();
 type SelectionTrigger = 'direct' | 'icon' | 'dot' | 'shortcut' | 'contextMenu';
 type AudioKind = 'source' | 'translation' | 'word';
 type CopyKind = 'source' | 'translation';
-interface SelectionSnapshot { text: string; nativeText: string; rangeText: string; parts: SelectionTextPart[]; range: Range; anchor: SelectionRect; popupAnchor?: SelectionRect; isForward: boolean; }
-interface ContextMenuSelection { snapshot: SelectionSnapshot; rangeText: string; }
+interface SelectionSnapshot { text: string; nativeText: string; rangeText: string; parts: SelectionTextPart[]; range: Range; anchor: SelectionRect; popupAnchor?: SelectionRect; isForward: boolean; inputElement?: HTMLInputElement | HTMLTextAreaElement; }
+interface ContextMenuSelection { snapshot?: SelectionSnapshot; rangeText: string; inputElement?: HTMLInputElement | HTMLTextAreaElement; }
 interface SelectionAuthenticationError { request: SelectionContentRequest; requestId: number; service?: string; }
 
 const tooltipRef = useTemplateRef<HTMLElement>('tooltip-ref');
@@ -424,6 +425,8 @@ let audio: HTMLAudioElement | null = null;
 let audioUrl = '';
 let pageAudioProgressTimer: ReturnType<typeof setInterval> | undefined;
 let utterance: SpeechSynthesisUtterance | null = null;
+let browserSpeechWatchdog: number | null = null;
+let currentWordSpeechLanguage = 'en-US';
 const ttsContentController = createSelectionTtsContentController({
   createClientRequestId: createSelectionTtsClientRequestId,
   stopRemote: (clientRequestId) => browser.runtime.sendMessage({
@@ -450,6 +453,7 @@ let releaseContextMenuHandler: (() => void) | null = null;
 // 原生菜单可能让 Selection 暂时折叠；只保存 trusted contextmenu 已审核的 Range，不从浏览器文本猜测 DOM 位置。
 let contextMenuSelection: ContextMenuSelection | null = null;
 let contextMenuSourceRejected = false;
+let lastPointerTarget: EventTarget | null = null;
 let tooltipResizeObserver: ResizeObserver | null = null;
 const selectionConfigVersion = ref(0);
 const clickSelectionState = ref<'idle' | 'start' | 'end'>('idle');
@@ -590,14 +594,94 @@ function isExtensionSelection(selection: Selection): boolean {
   return Boolean(host && selection.containsNode(host, true));
 }
 
-function readSelectionSnapshot(): SelectionSnapshot | null {
+const SINGLE_TRANSLATION_SLOT_SELECTOR = '.fluent-read-single-slot[data-fr-translation-owned="true"]';
+
+function collectVisibleTranslationShadowRoots(selection: Selection, hintTarget?: EventTarget | null): ShadowRoot[] {
+  const roots = new Set<ShadowRoot>();
+  const addHost = (node: Node | EventTarget | null | undefined) => {
+    if (!node || typeof (node as Node).nodeType !== 'number') return;
+    const raw = node as Node;
+    const el = raw.nodeType === 1 ? (raw as Element) : raw.parentElement;
+    if (!el) return;
+    const direct = el.closest?.(SINGLE_TRANSLATION_SLOT_SELECTOR);
+    if (direct) {
+      const root = readVisibleTranslationRoot(direct);
+      if (root) roots.add(root);
+    }
+    if (el.matches?.(SINGLE_TRANSLATION_SLOT_SELECTOR)) {
+      const root = readVisibleTranslationRoot(el);
+      if (root) roots.add(root);
+    }
+  };
+  const addAroundPoint = (node: Node | null, offset: number) => {
+    if (!node) return;
+    addHost(node);
+    if (node.nodeType === 1) {
+      const children = (node as Element).childNodes;
+      addHost(children[offset]);
+      if (offset > 0) addHost(children[offset - 1]);
+    }
+  };
+
+  addHost(hintTarget);
+  addHost(lastPointerTarget);
+  addAroundPoint(selection.anchorNode, selection.anchorOffset);
+  addAroundPoint(selection.focusNode, selection.focusOffset);
+  if (selection.rangeCount > 0) {
+    try {
+      const lightRange = selection.getRangeAt(0);
+      addAroundPoint(lightRange.startContainer, lightRange.startOffset);
+      addAroundPoint(lightRange.endContainer, lightRange.endOffset);
+      const ancestor = lightRange.commonAncestorContainer;
+      if (ancestor && ancestor.nodeType === 1 && typeof (ancestor as Element).querySelectorAll === 'function') {
+        for (const host of (ancestor as Element).querySelectorAll(SINGLE_TRANSLATION_SLOT_SELECTOR)) {
+          const root = readVisibleTranslationRoot(host);
+          if (root) roots.add(root);
+        }
+      }
+    } catch {
+      // 忽略失效的浅层 Range
+    }
+  }
+  return [...roots];
+}
+
+/** 仅译文模式的译文位于闭合 ShadowRoot 中，通过标准 getComposedRanges 恢复真实内部选区。 */
+function resolveComposedTranslationSelection(
+  selection: Selection,
+  hintTarget?: EventTarget | null,
+): { range: Range; nativeText: string } | null {
+  const getComposedRanges = (selection as unknown as {
+    getComposedRanges?: (options?: { shadowRoots?: ShadowRoot[] }) => StaticRange[];
+  }).getComposedRanges;
+  if (typeof getComposedRanges !== 'function') return null;
+  const shadowRoots = collectVisibleTranslationShadowRoots(selection, hintTarget);
+  if (shadowRoots.length === 0) return null;
+  try {
+    const composed = getComposedRanges.call(selection, { shadowRoots });
+    const staticRange = composed?.[0];
+    if (!staticRange || staticRange.collapsed) return null;
+    if (staticRange.startContainer.getRootNode() !== staticRange.endContainer.getRootNode()) return null;
+    const range = document.createRange();
+    range.setStart(staticRange.startContainer, staticRange.startOffset);
+    range.setEnd(staticRange.endContainer, staticRange.endOffset);
+    const nativeText = range.toString();
+    return nativeText ? { range, nativeText } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSelectionSnapshot(allowTranslatedContent = true, hintTarget?: EventTarget | null): SelectionSnapshot | null {
   try {
     const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed || isExtensionSelection(selection)) return null;
-    const range = selection.getRangeAt(0).cloneRange();
+    if (!selection || isExtensionSelection(selection)) return null;
+    const composed = allowTranslatedContent ? resolveComposedTranslationSelection(selection, hintTarget) : null;
+    if (!composed && (selection.rangeCount === 0 || selection.isCollapsed)) return null;
+    const range = composed ? composed.range : selection.getRangeAt(0).cloneRange();
     if (!isSelectionRangeConnected(range)
-      || (props.selectionAdapter ? !props.selectionAdapter.acceptsRange(range) : shouldIgnoreSelection(range, true))) return null;
-    const nativeText = selection.toString();
+      || (props.selectionAdapter ? !props.selectionAdapter.acceptsRange(range) : shouldIgnoreSelection(range, true, allowTranslatedContent))) return null;
+    const nativeText = composed ? composed.nativeText : selection.toString();
     const sourceText = props.selectionAdapter?.extractText?.(range, nativeText) ?? nativeText;
     const parts = props.selectionAdapter?.normalizeText
       ? [{kind: 'text' as const, text: props.selectionAdapter.normalizeText(sourceText)}]
@@ -793,8 +877,11 @@ function scheduleSelectionLoss(): void {
     restoreSelectionSource();
     return;
   }
+  // 仅译文模式的闭合 ShadowRoot 选区在点击悬浮入口后会由浏览器折叠；已打开的卡片保留快照直到用户显式关闭。
+  const rootNode = snapshot.value?.range.startContainer.getRootNode?.();
+  const isShadowTranslationTooltip = Boolean(showTooltip.value && rootNode && rootNode.nodeType === 11);
   // 明确打开的卡片拥有自己的选区快照，不因原生菜单收起或网页清除高亮取消请求。
-  if (!snapshot.value || import.meta.env.BROWSER !== 'userscript'
+  if (!snapshot.value || isShadowTranslationTooltip || import.meta.env.BROWSER !== 'userscript'
     && (contextMenuSelection || manuallyRequestedSelection.value && showTooltip.value)) return;
   if (selectionLossTimer !== null) return;
   selectionLossTimer = window.setTimeout(() => {
@@ -1198,6 +1285,8 @@ function openTooltipFromIndicator(event?: MouseEvent): void {
     && (event.detail !== 0 || (event as PointerEvent).pointerType === 'touch')) return;
   if (showTooltip.value) return;
   const current = snapshot.value, wasVisible = showTooltip.value;
+  cancelSelectionLoss();
+  suppressSelectionRead();
   openTooltip();
   if ((import.meta.env.BROWSER !== 'safari' && import.meta.env.BROWSER !== 'firefox') || !touchInteraction.value || componentDisposed
     || wasVisible || !showTooltip.value || !current || snapshot.value !== current) return;
@@ -1657,10 +1746,17 @@ async function copyText(text: string, kind: CopyKind): Promise<void> {
 
 function sourceLanguage(text: string): string {
   const requestedSource = currentContentRequest.value?.sourceLanguage ?? config.from;
-  return normalizeSpeechLanguage(requestedSource === 'auto' ? detectlang(text) : requestedSource, 'en-US');
+  return resolveSpeechLanguage(text, requestedSource, 'en-US');
 }
 function translationLanguage(): string { return normalizeSpeechLanguage(currentContentRequest.value?.targetLanguage ?? effectiveTargetLanguage.value, 'zh-CN'); }
-function speechLanguage(text: string, kind: AudioKind): string { return kind === 'translation' ? translationLanguage() : sourceLanguage(text); }
+function wordSpeechLanguage(pronunciation?: WordPronunciation): string {
+  return pronunciation?.label === '英式' ? 'en-GB' : 'en-US';
+}
+function speechLanguage(text: string, kind: AudioKind): string {
+  if (kind === 'translation') return translationLanguage();
+  if (kind === 'word') return currentWordSpeechLanguage;
+  return sourceLanguage(text);
+}
 
 function selectVoice(language: string): SpeechSynthesisVoice | undefined {
   if (!('speechSynthesis' in window)) return undefined;
@@ -1744,10 +1840,18 @@ async function seekAudio(offsetSeconds: -5 | 5): Promise<void> {
   }
 }
 
-function stopAudio(notifyRemote = true): void {
+function clearBrowserSpeechWatchdog(): void {
+  if (browserSpeechWatchdog !== null) {
+    window.clearTimeout(browserSpeechWatchdog);
+    browserSpeechWatchdog = null;
+  }
+}
+
+function stopAudio(notifyRemote = true, cancelBrowserSpeech = true): void {
+  clearBrowserSpeechWatchdog();
   ttsContentController.stop(notifyRemote);
   releasePageAudio();
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  if (cancelBrowserSpeech && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   utterance = null;
   isPlaying.value = false;
   isPreparingAudio.value = false;
@@ -1812,9 +1916,19 @@ async function playEdgeSpeech(text: string, language: string, kind: AudioKind, r
     const nextAudioUrl = base64ToBlobUrl(response.audioBase64, response.contentType || 'audio/mpeg');
     const nextAudio = new Audio(nextAudioUrl);
     nextAudio.preload = 'auto';
+    let pageAudioStarted = false;
+    let rejectPageAudioStart: ((cause: Error) => void) | null = null;
     nextAudio.onended = () => { if (audio === nextAudio) { releasePageAudio(); stopAudio(); } };
     nextAudio.onerror = () => {
       if (audio !== nextAudio) return;
+      if (!pageAudioStarted) {
+        const rejectStart = rejectPageAudioStart;
+        rejectPageAudioStart = null;
+        releasePageAudio();
+        isPlaying.value = false;
+        rejectStart?.(new Error('Page audio decode failed'));
+        return;
+      }
       releasePageAudio();
       isPlaying.value = false;
       currentAudioKind.value = null;
@@ -1828,9 +1942,17 @@ async function playEdgeSpeech(text: string, language: string, kind: AudioKind, r
     if (kind !== 'word') currentAudioKey.value = text;
     isPlaying.value = true;
     try {
-      await nextAudio.play();
+      await new Promise<void>((resolve, reject) => {
+        rejectPageAudioStart = reject;
+        Promise.resolve(nextAudio.play()).then(
+          () => { rejectPageAudioStart = null; resolve(); },
+          (cause) => { rejectPageAudioStart = null; reject(cause); },
+        );
+      });
+      pageAudioStarted = true;
       return {handled: true};
     } catch (cause) {
+      rejectPageAudioStart = null;
       if (audio === nextAudio) releasePageAudio();
       if (ttsContentController.isCurrentGeneration(requestId)) {
         isPlaying.value = false;
@@ -1847,22 +1969,77 @@ async function playEdgeSpeech(text: string, language: string, kind: AudioKind, r
   }
 }
 
+const BROWSER_SPEECH_START_TIMEOUT_MS = 2500;
+const BROWSER_SPEECH_FALLBACK_ERRORS = new Set(['language-unavailable', 'voice-unavailable', 'synthesis-unavailable', 'synthesis-failed']);
+
 function playBrowserSpeech(text: string, language: string, kind: AudioKind): boolean {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false;
   try {
+    const requestId = ttsContentController.currentGeneration();
+    clearBrowserSpeechWatchdog();
+    let speechStarted = false;
     const nextUtterance = new SpeechSynthesisUtterance(text);
     nextUtterance.lang = language;
     nextUtterance.voice = selectVoice(language) ?? null;
-    nextUtterance.onboundary = event => {if (utterance === nextUtterance && (!event.name || event.name === 'word')) audioProgress.value = boundarySpeechProgress(text,event.charIndex,event.charLength);};
-    nextUtterance.onend = () => { if (utterance === nextUtterance) stopAudio(); };
-    nextUtterance.onerror = event => { if (utterance === nextUtterance && event.error !== 'canceled' && event.error !== 'interrupted') stopAudio(); };
+    nextUtterance.onstart = () => {
+      if (utterance === nextUtterance) {
+        speechStarted = true;
+        clearBrowserSpeechWatchdog();
+      }
+    };
+    nextUtterance.onboundary = event => {
+      if (utterance === nextUtterance) {
+        speechStarted = true;
+        clearBrowserSpeechWatchdog();
+        if (!event.name || event.name === 'word') audioProgress.value = boundarySpeechProgress(text, event.charIndex, event.charLength);
+      }
+    };
+    nextUtterance.onend = () => {
+      if (utterance === nextUtterance) {
+        clearBrowserSpeechWatchdog();
+        stopAudio();
+      }
+    };
+    nextUtterance.onerror = event => {
+      if (utterance !== nextUtterance) return;
+      clearBrowserSpeechWatchdog();
+      if (event.error === 'canceled' || event.error === 'interrupted') return;
+      if (!speechStarted && BROWSER_SPEECH_FALLBACK_ERRORS.has(event.error)
+        && ttsContentController.isCurrentGeneration(requestId) && config.selectionTtsMode !== 'local-only') {
+        utterance = null;
+        isPlaying.value = false;
+        void playGoogleFallback(text, language, kind);
+      } else {
+        stopAudio(false);
+      }
+    };
     utterance = nextUtterance;
     currentAudioKind.value = kind;
     currentAudioText.value = text;
     if (kind !== 'word') currentAudioKey.value = text;
     isPlaying.value = true;
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
     window.speechSynthesis.speak(nextUtterance);
+    if (typeof window.speechSynthesis.speaking === 'boolean') {
+      browserSpeechWatchdog = window.setTimeout(() => {
+        browserSpeechWatchdog = null;
+        if (utterance !== nextUtterance) return;
+        if (window.speechSynthesis.speaking) return;
+        utterance = null;
+        isPlaying.value = false;
+        if (window.speechSynthesis.pending) window.speechSynthesis.cancel();
+        if (ttsContentController.isCurrentGeneration(requestId) && config.selectionTtsMode !== 'local-only') {
+          void playGoogleFallback(text, language, kind);
+        } else {
+          stopAudio(false);
+        }
+      }, BROWSER_SPEECH_START_TIMEOUT_MS);
+    }
     return true;
   } catch (cause) { console.warn('Browser speech synthesis unavailable:', cause); return false; }
 }
@@ -1920,25 +2097,97 @@ async function playGoogleFallback(text: string, language: string, kind: AudioKin
   }
 }
 
-async function playExternalAudio(url: string, text: string, kind: AudioKind, key: string, requestId: number): Promise<boolean> {
+const EXTERNAL_AUDIO_LOAD_TIMEOUT_MS = 2500;
+
+async function playExternalAudio(
+  url: string,
+  text: string,
+  kind: AudioKind,
+  key: string,
+  requestId: number,
+  onAsyncLoadFailure?: () => void,
+): Promise<boolean> {
   if (!ttsContentController.isCurrentGeneration(requestId)) return true;
   const nextAudio = new Audio(url);
+  nextAudio.preload = 'auto';
   audio = nextAudio;
   currentAudioKind.value = kind;
   currentAudioText.value = text;
   currentAudioKey.value = key;
-  isPlaying.value = true;
   followPageAudio(nextAudio, text);
-  nextAudio.onended = () => { if (audio === nextAudio) stopAudio(); };
-  nextAudio.onerror = () => {
+  let playResolved = false;
+  let loadTimer: number | null = null;
+  let settleStartupFailure: ((cause: Error) => void) | null = null;
+  const clearLoadTimer = () => {
+    if (loadTimer !== null) {
+      window.clearTimeout(loadTimer);
+      loadTimer = null;
+    }
+  };
+  nextAudio.onended = () => {
+    clearLoadTimer();
     if (audio !== nextAudio) return;
+    const endedWithoutPlayback = (!Number.isFinite(nextAudio.duration) || nextAudio.duration <= 0)
+      && (!Number.isFinite(nextAudio.currentTime) || nextAudio.currentTime < 0.05);
+    if (endedWithoutPlayback) {
+      if (!playResolved) {
+        const rejectStartup = settleStartupFailure;
+        settleStartupFailure = null;
+        releasePageAudio();
+        isPlaying.value = false;
+        rejectStartup?.(new Error('Dictionary audio ended without media'));
+        return;
+      }
+      releasePageAudio();
+      isPlaying.value = false;
+      if (ttsContentController.isCurrentGeneration(requestId)) {
+        onAsyncLoadFailure?.();
+      }
+      return;
+    }
+    stopAudio();
+  };
+  nextAudio.onerror = () => {
+    clearLoadTimer();
+    if (audio !== nextAudio) return;
+    if (!playResolved) {
+      const rejectStartup = settleStartupFailure;
+      settleStartupFailure = null;
+      releasePageAudio();
+      isPlaying.value = false;
+      rejectStartup?.(new Error('Dictionary audio load failed'));
+      return;
+    }
+    const failedBeforePlayback = !Number.isFinite(nextAudio.currentTime) || nextAudio.currentTime < 0.05;
     releasePageAudio();
     isPlaying.value = false;
+    if (failedBeforePlayback && ttsContentController.isCurrentGeneration(requestId)) {
+      onAsyncLoadFailure?.();
+    }
   };
   try {
-    await nextAudio.play();
+    await new Promise<void>((resolve, reject) => {
+      settleStartupFailure = reject;
+      loadTimer = window.setTimeout(() => {
+        loadTimer = null;
+        settleStartupFailure = null;
+        reject(new Error('Dictionary audio load timeout'));
+      }, EXTERNAL_AUDIO_LOAD_TIMEOUT_MS);
+      Promise.resolve(nextAudio.play()).then(
+        () => { clearLoadTimer(); settleStartupFailure = null; resolve(); },
+        (cause) => { clearLoadTimer(); settleStartupFailure = null; reject(cause); },
+      );
+    });
+    if (!ttsContentController.isCurrentGeneration(requestId) || audio !== nextAudio) {
+      if (audio === nextAudio) releasePageAudio();
+      return true;
+    }
+    playResolved = true;
+    isPlaying.value = true;
     return true;
   } catch (cause) {
+    clearLoadTimer();
+    settleStartupFailure = null;
     if (audio === nextAudio) {
       releasePageAudio();
       isPlaying.value = false;
@@ -2000,7 +2249,7 @@ function handleSelectionTtsState(message: unknown): true | undefined {
   }
   if (state === 'error') {
     const textOffset = audioTextOffset.value;
-    stopAudio(false);
+    stopAudio(false, false);
     if (config.selectionTtsMode === 'local-only') {
       const error = (message as {error?: string}).error;
       showNotice(error || '语音播放失败，请重试');
@@ -2020,24 +2269,43 @@ async function toggleWordAudio(pronunciation: WordPronunciation): Promise<void> 
   const key = wordAudioKey(pronunciation);
   if (isCurrentAudio('word', key) || isPreparingAudio.value && currentAudioKind.value === 'word' && currentAudioKey.value === key) { stopAudio(); return; }
   stopAudio();
+  const wordLanguage = wordSpeechLanguage(pronunciation);
+  currentWordSpeechLanguage = wordLanguage;
   const requestId = ttsContentController.currentGeneration();
   isPreparingAudio.value = true;
   currentAudioKind.value = 'word';
   currentAudioText.value = cleanText;
   currentAudioKey.value = key;
+  const playWordViaTts = async (managePreparing = false) => {
+    if (managePreparing && ttsContentController.isCurrentGeneration(requestId)) {
+      isPreparingAudio.value = true;
+      currentAudioKind.value = 'word';
+      currentAudioText.value = cleanText;
+      currentAudioKey.value = key;
+    }
+    try {
+      const edgeResult = await playEdgeSpeech(cleanText, wordLanguage, 'word', requestId);
+      if (!ttsContentController.isCurrentGeneration(requestId)) return;
+      currentAudioKey.value = key;
+      if (edgeResult.handled) return;
+      await fallbackSpeech(edgeResult, cleanText, wordLanguage, 'word');
+      if (ttsContentController.isCurrentGeneration(requestId)) currentAudioKey.value = key;
+    } finally {
+      if (managePreparing && ttsContentController.isCurrentGeneration(requestId)) {
+        isPreparingAudio.value = false;
+      }
+    }
+  };
   try {
     const externalAudio = pronunciation.audio;
     if (externalAudio && config.selectionTtsMode !== 'local-only') {
-      const externalStarted = await playExternalAudio(externalAudio, cleanText, 'word', key, requestId);
+      const externalStarted = await playExternalAudio(externalAudio, cleanText, 'word', key, requestId, () => {
+        void playWordViaTts(true);
+      });
       if (!ttsContentController.isCurrentGeneration(requestId)) return;
       if (externalStarted) return;
     }
-    const edgeResult = await playEdgeSpeech(cleanText, 'en-US', 'word', requestId);
-    if (!ttsContentController.isCurrentGeneration(requestId)) return;
-    currentAudioKey.value = key;
-    if (edgeResult.handled) return;
-    await fallbackSpeech(edgeResult, cleanText, 'en-US', 'word');
-    if (ttsContentController.isCurrentGeneration(requestId)) currentAudioKey.value = key;
+    await playWordViaTts();
   } finally {if (ttsContentController.isCurrentGeneration(requestId)) isPreparingAudio.value = false;}
 }
 
@@ -2046,10 +2314,95 @@ function clearContextMenuSelection(): void {
   contextMenuSourceRejected = false;
 }
 
+const UNSUPPORTED_CONTEXT_MENU_INPUT_TYPES = new Set([
+  'password', 'hidden', 'file', 'checkbox', 'radio', 'submit', 'button', 'reset', 'image', 'range', 'color',
+]);
+
 function isContextMenuInputTarget(target: EventTarget | null): boolean {
   let element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
   // 原生输入控件不提供可核验的 DOM Range，避免把页面旧选区误当成控件里的输入内容。
   return Boolean(element?.closest('input, textarea, select, button'));
+}
+
+function resolveTextInputElement(target: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null {
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  const control = element?.closest('input, textarea') as (HTMLInputElement | HTMLTextAreaElement) | null;
+  if (!control) return null;
+  const tag = control.tagName?.toUpperCase();
+  if (tag !== 'INPUT' && tag !== 'TEXTAREA') return null;
+  if (tag === 'INPUT') {
+    const inputType = String((control as HTMLInputElement).type || control.getAttribute?.('type') || 'text').toLowerCase();
+    if (UNSUPPORTED_CONTEXT_MENU_INPUT_TYPES.has(inputType)) return null;
+  }
+  return control;
+}
+
+function getDeepActiveElement(): Element | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
+  return active;
+}
+
+function resolveContextMenuEventTarget(event: MouseEvent): EventTarget | null {
+  const pathTarget = typeof event.composedPath === 'function' ? event.composedPath()[0] : null;
+  return pathTarget ?? event.target;
+}
+
+function buildInputSnapshotFromText(
+  control: HTMLInputElement | HTMLTextAreaElement,
+  nativeText: string,
+): { snapshot: SelectionSnapshot; inputElement: HTMLInputElement | HTMLTextAreaElement } | null {
+  const text = nativeText.trim();
+  if (!text || text.length > 4096) return null;
+  const rect = toSelectionRect(control.getBoundingClientRect());
+  if (rect.width === 0 && rect.height === 0) return null;
+  const range = document.createRange();
+  range.selectNode(control);
+  const popupAnchor = getSelectionPopupAnchor([rect], true);
+  if (!popupAnchor) return null;
+  return {
+    inputElement: control,
+    snapshot: {
+      text,
+      nativeText,
+      rangeText: nativeText,
+      parts: [{ kind: 'text', text }],
+      range,
+      anchor: rect,
+      popupAnchor,
+      isForward: true,
+      inputElement: control,
+    },
+  };
+}
+
+/** 从原生非敏感输入框/文本域读取已选中的文本并构造选区快照，供右键“翻译选中文本”使用。 */
+function readInputSelectionSnapshot(
+  target: EventTarget | null,
+  fallbackSelectionText?: string,
+): { snapshot: SelectionSnapshot; inputElement: HTMLInputElement | HTMLTextAreaElement } | null {
+  try {
+    const control = resolveTextInputElement(target);
+    if (!control || !control.isConnected || control.ownerDocument !== document) return null;
+    const rawValue = typeof control.value === 'string' ? control.value : '';
+    if (!rawValue) return null;
+    const start = control.selectionStart;
+    const end = control.selectionEnd;
+    if (typeof start === 'number' && typeof end === 'number' && end > start) {
+      return buildInputSnapshotFromText(control, rawValue.slice(start, end));
+    }
+    // 兼容 email/number 等不暴露 selectionStart 的输入框，或右键时被站点脚本临时折叠选区的对话框输入框：
+    // 仅当浏览器菜单传入的 selectionText 确实存在于该非敏感输入框当前 value 中时放行。
+    const candidate = fallbackSelectionText?.trim();
+    if (candidate && rawValue.replace(/\s+/gu, ' ').includes(candidate.replace(/\s+/gu, ' '))) {
+      return buildInputSnapshotFromText(control, fallbackSelectionText!);
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function rangeBelongsToContextMenuTarget(range: Range, target: EventTarget | null): boolean {
@@ -2063,13 +2416,47 @@ function rangeBelongsToContextMenuTarget(range: Range, target: EventTarget | nul
 function handleContextMenu(event: MouseEvent): void {
   if (!event.isTrusted) return;
   clearContextMenuSelection();
-  // 输入控件的系统菜单可能保留正文旧 Range，触摸与鼠标都必须先核对来源。
-  contextMenuSourceRejected = isInsideUi(event.target) || isContextMenuInputTarget(event.target);
-  if (contextMenuSourceRejected) { cancelSelectionPresentation(); cancelTouchSelectionRead(); return; }
+  const eventTarget = resolveContextMenuEventTarget(event);
+  if (isInsideUi(eventTarget) || isInsideUi(event.target)) {
+    contextMenuSourceRejected = true;
+    cancelSelectionPresentation();
+    cancelTouchSelectionRead();
+    return;
+  }
+  if (isContextMenuInputTarget(eventTarget)) {
+    const inputCapture = readInputSelectionSnapshot(eventTarget);
+    if (inputCapture) {
+      contextMenuSelection = {
+        snapshot: inputCapture.snapshot,
+        rangeText: inputCapture.snapshot.rangeText,
+        inputElement: inputCapture.inputElement,
+      };
+      isSelecting = false;
+      cancelSelectionPresentation();
+      cancelSelectionLoss();
+      suppressSelectionRead();
+      return;
+    }
+    const control = resolveTextInputElement(eventTarget);
+    if (control && control.isConnected && control.ownerDocument === document && typeof control.value === 'string' && control.value.trim()) {
+      // 保留该非敏感输入框引用，待右键菜单点击回调带回 selectionText 后再与 control.value 核对。
+      contextMenuSelection = { rangeText: '', inputElement: control };
+      isSelecting = false;
+      cancelSelectionPresentation();
+      cancelSelectionLoss();
+      suppressSelectionRead();
+      return;
+    }
+    // 输入控件无有效文本或属于敏感控件时拒绝回退页面旧 Range。
+    contextMenuSourceRejected = true;
+    cancelSelectionPresentation();
+    cancelTouchSelectionRead();
+    return;
+  }
   // 移动端长按菜单与系统选区句柄共用同一次触摸。保留原生菜单，不冻结后续句柄调整。
   if (isTouchSelectionActive()) {
-    const current = readSelectionSnapshot();
-    if (current && !rangeBelongsToContextMenuTarget(current.range, event.target)) {
+    const current = readSelectionSnapshot(true, eventTarget);
+    if (current && !rangeBelongsToContextMenuTarget(current.range, eventTarget)) {
       contextMenuSourceRejected = true;
       cancelSelectionPresentation();
       cancelTouchSelectionRead();
@@ -2082,9 +2469,9 @@ function handleContextMenu(event: MouseEvent): void {
   }
   // 原生菜单接管这次选区交互，旧的延迟出卡和入口收起计时器不能在菜单期间清掉快照。
   cancelSelectionPresentation();
-  const current = readSelectionSnapshot();
+  const current = readSelectionSnapshot(true, eventTarget);
   if (!current) return;
-  if (!rangeBelongsToContextMenuTarget(current.range, event.target)) {
+  if (!rangeBelongsToContextMenuTarget(current.range, eventTarget)) {
     contextMenuSourceRejected = true;
     return;
   }
@@ -2103,12 +2490,22 @@ function matchesContextMenuText(current: SelectionSnapshot, selectionText?: stri
 
 function recoverContextMenuSelection(selectionText?: string): SelectionSnapshot | null {
   const captured = contextMenuSelection;
-  if (!captured || !matchesContextMenuText(captured.snapshot, selectionText)) return null;
+  if (!captured) return null;
   try {
+    if (captured.inputElement) {
+      const control = resolveTextInputElement(captured.inputElement);
+      if (!control || !control.isConnected || control.ownerDocument !== document) return null;
+      if (captured.snapshot) {
+        return matchesContextMenuText(captured.snapshot, selectionText) ? captured.snapshot : null;
+      }
+      const verified = readInputSelectionSnapshot(control, selectionText);
+      return verified && matchesContextMenuText(verified.snapshot, selectionText) ? verified.snapshot : null;
+    }
+    if (!captured.snapshot || !matchesContextMenuText(captured.snapshot, selectionText)) return null;
     const {range} = captured.snapshot;
     // 快照跨菜单等待仍须属于当前文档、保有原文并再次通过敏感区域规则；裸 selectionText 永远不作为翻译来源。
     if (!isSelectionRangeConnected(range) || range.toString() !== captured.rangeText
-      || (props.selectionAdapter ? !props.selectionAdapter.acceptsRange(range) : shouldIgnoreSelection(range, true))) return null;
+      || (props.selectionAdapter ? !props.selectionAdapter.acceptsRange(range) : shouldIgnoreSelection(range, true, true))) return null;
     return captured.snapshot;
   } catch {
     return null;
@@ -2121,8 +2518,12 @@ function translateSelectionFromContextMenu(selectionText?: string): boolean {
   // 菜单打开时已冻结正文/代码片段和锚点，核对来源后复用，避免点击时再克隆 DOM 与测量选区。
   let next = import.meta.env.BROWSER !== 'userscript' ? recoverContextMenuSelection(selectionText) : null;
   if (!next) {
-    const current = readSelectionSnapshot();
+    const current = readSelectionSnapshot(true);
     next = current && matchesContextMenuText(current, selectionText) ? current : null;
+  }
+  if (!next) {
+    const activeInput = readInputSelectionSnapshot(getDeepActiveElement(), selectionText);
+    next = activeInput && matchesContextMenuText(activeInput.snapshot, selectionText) ? activeInput.snapshot : null;
   }
   if (!next) return false;
   suppressSelectionUntil = 0;
@@ -2212,6 +2613,7 @@ function handlePointerDown(event: PointerEvent): void {
     return;
   }
   uiPointerInteraction = false;
+  lastPointerTarget = event.target;
   readingPanelRef.value?.closeTools();
   if (import.meta.env.BROWSER !== 'userscript') clearContextMenuSelection();
   // 右键是打开原生菜单的准备动作；保留同一选区正在进行的请求和已完成结果。
@@ -2244,6 +2646,7 @@ function handlePointerUp(event: PointerEvent): void {
     return;
   }
   uiPointerInteraction = false;
+  lastPointerTarget = event.target;
   const completedSelectionGesture = isSelecting;
   isSelecting = false;
   if (!completedSelectionGesture || event.button !== 0) return;
@@ -2681,9 +3084,12 @@ function restoreSelectionSource(): void {
   // bfcache/后台期间正文可能被替换；不再展示失去来源的结果或恢复旧的自动触发。
   if (!current) return;
   try {
-    if (isSelectionRangeConnected(current.range)
+    if (current.inputElement) {
+      const control = resolveTextInputElement(current.inputElement);
+      if (control && control.isConnected && control.ownerDocument === document) return;
+    } else if (isSelectionRangeConnected(current.range)
       && (typeof current.rangeText !== 'string' || current.range.toString() === current.rangeText)
-      && (props.selectionAdapter ? props.selectionAdapter.acceptsRange(current.range) : !shouldIgnoreSelection(current.range, true))) return;
+      && (props.selectionAdapter ? props.selectionAdapter.acceptsRange(current.range) : !shouldIgnoreSelection(current.range, true, true))) return;
   } catch {
     // 已销毁的来源适配器与失效 Range 同样按来源丢失处理，不能阻断页面恢复。
   }
@@ -3029,11 +3435,12 @@ onBeforeUnmount(() => {
 .fr-text-audio-btn:hover, .fr-text-audio-btn:focus-visible { border-color: rgba(214, 63, 118, .25); background: rgba(255, 255, 255, .72); color: #d63f76; outline: none; transform: translateY(-1px); }
 .fr-text-block pre { overflow-wrap:anywhere; margin:0; white-space:pre-wrap; word-break:break-word; font:inherit; font-size:14px; line-height:1.7; user-select:text; }
 .fr-original-text pre { font-size:12.5px; line-height:1.65; }
-.fr-playing-status { flex: none; box-sizing: border-box; min-height: 38px; padding: 5px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap:6px 8px; border-top: 1px solid #eeedf0; background: inherit; color: #777780; font-size: 12px; line-height: 1.4; }
-.fr-playing-status.is-idle { display: none; }
+.fr-playing-status { flex: none; box-sizing: border-box; height: 38px; min-height: 38px; padding: 5px 14px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap:6px 8px; border-top: 1px solid #eeedf0; background: inherit; color: #777780; font-size: 12px; line-height: 1.4; }
+.fr-playing-status.is-idle { color: #a1a1ac; }
+.fr-playing-status.is-idle::before { content: attr(data-idle-label); font-size: 11px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fr-playing-status button { flex: none; min-height: 27px; border: 1px solid #e8a4bc; border-radius: 7px; padding: 3px 8px; color: #d83e70; font: inherit; line-height: 1.2; }
 .fr-playing-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fr-playback-controls { display:flex; flex-wrap:wrap; flex:0 1 auto; max-width:100%; margin-inline-start:auto; align-items:center; justify-content:flex-end; gap:5px; }
+.fr-playback-controls { display:flex; flex-wrap:nowrap; flex:0 0 auto; max-width:100%; margin-inline-start:auto; align-items:center; justify-content:flex-end; gap:5px; }
 .fr-playback-time { font-size:10px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fr-playing-status .fr-seek-btn { display:grid; place-items:center; width:27px; height:27px; padding:0; border-color:transparent; color:inherit; }
 .fr-seek-btn svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
@@ -3053,6 +3460,7 @@ onBeforeUnmount(() => {
 .fr-dark-theme :is(.fr-text-copy-btn, .fr-text-audio-btn):is(:hover, :focus-visible) { border-color: #c96a8b; background: #553846; color: #ffd9e7; }
 .fr-dark-theme .fr-text-copy-btn.fr-copied { border-color: #98617a; background: rgba(93, 52, 71, .62); color: #f2bdcd; }
 .fr-dark-theme .fr-playing-status { border-color:#4d404a; color:#c8bdc6; }
+.fr-dark-theme .fr-playing-status.is-idle { color:#8c828a; }
 .fr-dark-theme .fr-original-text { color: #d0d0d7; }
 .fr-dark-theme .fr-translation-result { color: #f1ecef; }
 .fr-dark-theme .fr-word-learning-card { background: transparent; }
@@ -3077,14 +3485,17 @@ onBeforeUnmount(() => {
 .fr-touch-selection .fr-study-toolbar { touch-action:pan-x; }
 .fr-touch-selection .fr-popup-resize-handle { display:none; }
 .fr-touch-selection .fr-playing-status { height:auto; min-height:52px; flex-wrap:wrap; }
+.fr-touch-selection .fr-playback-controls { flex-wrap:wrap; flex:0 1 auto; }
 .fr-touch-selection .fr-tooltip-content { -webkit-overflow-scrolling:touch; }
 .fr-touch-selection .fr-copy-success-toast { right:max(12px, env(safe-area-inset-right)); bottom:max(12px, env(safe-area-inset-bottom)); }
 @media (any-pointer: coarse) {
   .fr-translation-tooltip button, .fr-action-toast button { min-width:44px; min-height:44px; touch-action:manipulation; }
   .fr-playing-status { height:auto; min-height:52px; flex-wrap:wrap; }
+  .fr-playback-controls { flex-wrap:wrap; flex:0 1 auto; }
 }
 /* 极矮时标题、正文和语音栏共用外框滚动；不替换或隐藏已聚焦的阅读输入。 */
 .fr-translation-tooltip.fr-short-viewport { overflow-y:auto; border-block-width:0; overscroll-behavior:contain; }
+.fr-short-viewport .fr-playing-status.is-idle { display:none; }
 .fr-short-viewport .fr-study-navigation { align-items:flex-start; padding-block:var(--fr-pad); border-bottom:0; touch-action:auto; }
 .fr-short-viewport .fr-study-toolbar { touch-action:auto; overscroll-behavior-y:auto; }
 .fr-short-viewport .fr-close-btn { min-width:44px; min-height:44px; }

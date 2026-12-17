@@ -226,6 +226,8 @@ The bridge accepts text-only, nonstreaming requests and disables Agent tools, fi
 
 Ollama needs installation, a running server, and a downloaded model. Select **Ollama (local)**, enter the downloaded model name, and use the default `http://127.0.0.1:11434` without a key. The extension removes the `Origin` header from background requests, so you normally do not need to change Ollama’s server settings. Other devices or ports need a full `/v1/chat/completions` URL. If requests are still rejected (for example, when the browser does not support `declarativeNetRequest`), set `OLLAMA_ORIGINS=*` as described by Ollama to allow the extension’s origin.
 
+For Hy-MT models whose names contain identifiers such as `hy-mt2`, `hy_mt2`, or `Hunyuan-MT`, the extension adds stop sequences for `hy_end_of_sentence`, Hy Assistant, and `</source>`, then uses a dedicated request with translation rules in the system message and only the explicitly delimited source in the user message. If the model still continues into template markers, output is truncated at the first control marker. This compatibility policy also changes those models’ cache identity so results containing prompt text from before the fix are not reused. Keep the model-family name in a custom alias so the compatibility path can recognize it.
+
 For slower computers, set the service’s **Request limits → Entire service → Custom** concurrency to **1**. Only that service’s translation requests are local; dictionaries and read-aloud may still use the network. See the [privacy policy](/en/guide/privacy).
 
 ## ChatGPT plan availability

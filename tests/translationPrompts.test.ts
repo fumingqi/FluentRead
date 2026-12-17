@@ -4,7 +4,10 @@ import {
     buildPageSummaryPrompt,
     buildPageSummarySystemPrompt,
     isDefinitePageContextLeak,
+    isHunyuanMtModel,
     isLikelyPageContextLeak,
+    isLikelyTranslationPromptEcho,
+    stripHallucinatedHtmlTags,
     stripTranslationReasoning,
 } from '@/src/core/translation/prompts';
 import {parseTranslationSlots} from '@/src/core/translation/serialization';
@@ -41,6 +44,102 @@ describe('translation prompt safety', () => {
 
     it('没有完整思考块时保留正文内容', () => {
         expect(stripTranslationReasoning('  visible <think>unfinished  ')).toBe('visible <think>unfinished');
+    });
+
+    it('清理 Hy-MT 的 ASCII、全角和 HTML 风格控制 token', () => {
+        expect(stripTranslationReasoning(
+            '请跟我来。<|hy_end_of_sentence|><｜hy_end_of_sentence｜></hy_end_of_sentence>',
+        )).toBe('请跟我来。');
+        expect(stripTranslationReasoning(
+            '请跟我来。\n</source><｜hy-Assistant｜>如果您还需要帮助，请告诉我。',
+        )).toBe('请跟我来。');
+        expect(stripTranslationReasoning(
+            '<source>\n请跟我来。\n</source><|hy-User|>下一轮提示词',
+        )).toBe('请跟我来。');
+        expect(stripTranslationReasoning(
+            '答案。</| | How do I reset the password?|>后续模型回答',
+        )).toBe('答案。');
+        expect(stripTranslationReasoning(
+            '英伟达：</ | | hy_end_of_sentence| >英伟达：它原本是一家 IP 供应商。',
+        )).toBe('英伟达：');
+        expect(stripTranslationReasoning(
+            '<|hy-Assistant|>请跟我来。',
+        )).toBe('请跟我来。');
+        expect(stripTranslationReasoning(
+            '</ | | hy_end_of_sentence| >\n请跟我来。',
+        )).toBe('请跟我来。');
+        expect(stripTranslationReasoning('请跟我来。 </｠> 如果仍无法登录，请联系支持。')).toBe('请跟我来。');
+        expect(stripTranslationReasoning('第一行<br>第二行</br>第三行')).toBe('第一行\n第二行\n第三行');
+        expect(stripTranslationReasoning('<target>如果中国以武力占领台湾，会有什么问题吗？</target>')).toBe('如果中国以武力占领台湾，会有什么问题吗？');
+        expect(stripTranslationReasoning('<response>我看到了。绿色中有一些白色斑点。</response>')).toBe('我看到了。绿色中有一些白色斑点。');
+        expect(stripTranslationReasoning('请添加问题。<\uFFFD')).toBe('请添加问题。');
+        expect(stripTranslationReasoning('那是混凝土做的。<\uFFFD|hy-Assistant|>')).toBe('那是混凝土做的。');
+        expect(stripTranslationReasoning('这个问题存在严重的错误。｜hy_User|>没错，他们就是故意的。')).toBe('这个问题存在严重的错误。');
+        expect(stripTranslationReasoning('苏联<》hy_end_of_:')).toBe('苏联');
+        expect(stripTranslationReasoning('苏联<｠hy_end▁of▁sentence｝')).toBe('苏联');
+        expect(stripTranslationReasoning('基础设施。｜hy_End▁of▁sentence\uFFFD|')).toBe('基础设施。');
+        expect(stripTranslationReasoning('扩展其基础设施。｜')).toBe('扩展其基础设施。');
+        expect(stripTranslationReasoning('提升睡眠效率。</')).toBe('提升睡眠效率。');
+        expect(stripTranslationReasoning('拍照。 <\uFFFD款产品为AMD Ryzen 9 7900X台式机处理器。')).toBe('拍照。 款产品为AMD Ryzen 9 7900X台式机处理器。');
+        expect(stripHallucinatedHtmlTags(
+            'Up to 1,200 participants.',
+            '最多<a name="ref_100">1,200</a>名参与者。',
+        )).toBe('最多1,200名参与者。');
+        expect(stripHallucinatedHtmlTags(
+            'Kidney stones can pass on roller coasters.',
+            '肾脏”< b | /b > 中的结石。</b></p><p>乘坐过山车有助于排出结石。</p>',
+        )).toBe('肾脏” 中的结石。乘坐过山车有助于排出结石。');
+        expect(stripHallucinatedHtmlTags(
+            'Use <b>bold</b> tags in HTML.',
+            '在 HTML 中使用 <b>粗体</b> 标签。',
+        )).toBe('在 HTML 中使用 <b>粗体</b> 标签。');
+        expect(stripHallucinatedHtmlTags(
+            "Can't live with them, can't live without them.",
+            '助手：我无法与他们一起生活，也无法没有他们。',
+        )).toBe('我无法与他们一起生活，也无法没有他们。');
+        expect(stripHallucinatedHtmlTags(
+            'School enrollment is near saturation.',
+            '各学校的入学率已接近饱和状态。 < a',
+        )).toBe('各学校的入学率已接近饱和状态。');
+        expect(stripTranslationReasoning('仅凭人均GDP来比较西藏与孟买或班加罗尔是不恰当的。 <} hy-Assistant | >')).toBe('仅凭人均GDP来比较西藏与孟买或班加罗尔是不恰当的。');
+    });
+
+    it.each([
+        ['hy-mt-7b', true],
+        ['hy-mt1.5-7b', true],
+        ['hy-mt2-7b:latest', true],
+        ['tencent/Hunyuan-MT-7B', true],
+        ['hy_mt2_quantized', true],
+        ['qwen3:8b', false],
+        ['Hunyuan-Chat', false],
+        ['', false],
+    ])('只识别 Hy-MT 系列模型：%s', (model, expected) => {
+        expect(isHunyuanMtModel(model)).toBe(expected);
+    });
+
+    it('只有多个独立提示词信号同时出现时才判定为指令回显', () => {
+        expect(isLikelyTranslationPromptEcho(
+            '请将以下文本翻译成简体中文：作为专业的、真实的机器翻译引擎，我会将您提供的文本准确完整地翻译成简体中文。',
+        )).toBe(true);
+        expect(isLikelyTranslationPromptEcho(
+            'Translate the following text into Chinese. You are a professional, authentic machine translation engine.',
+        )).toBe(true);
+        expect(isLikelyTranslationPromptEcho(
+            '您想要翻译的文本是什么？作为一款专业的、真实的机器翻译引擎，我能够将各种语言的文本准确准确地翻译成目标语言。',
+        )).toBe(true);
+        expect(isLikelyTranslationPromptEcho(
+            'What text would you like to translate? I can translate text from different languages into the target language.',
+        )).toBe(true);
+        expect(isLikelyTranslationPromptEcho('请将以下文本翻译成简体中文。')).toBe(false);
+        expect(isLikelyTranslationPromptEcho('人工智能正在改变我们的生活。')).toBe(false);
+        expect(isLikelyTranslationPromptEcho(
+            '我会帮你把这段文字翻译成简体中文。',
+            'You will either find happiness or get your heart broken.',
+        )).toBe(true);
+        expect(isLikelyTranslationPromptEcho(
+            '我会帮你把这段文字翻译成简体中文。',
+            'I will help you translate this text into Simplified Chinese.',
+        )).toBe(false);
     });
 
     it('识别 Issue #352 中包含上下文边界的异常译文', () => {
